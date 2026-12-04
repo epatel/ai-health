@@ -20,6 +20,10 @@ dependencies = [
     "tree-sitter-language-pack>=1.25,<1.26",
     "mcp>=2.3,<3",
     "fastapi>=0.110,<1",
+    # not a direct dependency: 1.46.0 changed get_logger(), which fastapi 0.165
+    # calls the old way, so every dashboard request failed. Drop once fastapi
+    # supports it.
+    "opentelemetry-api<1.46",
     "uvicorn>=0.29,<1",
     "jinja2>=3.1,<4",
 ]

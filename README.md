@@ -35,13 +35,13 @@ make link    # optional: symlink aihealth into ~/.local/bin (PREFIX=... to chang
 
 The clone runs whatever is checked out. Scores can change between releases (see
 [CHANGELOG.md](CHANGELOG.md)), so for the same scores everywhere check out a release first:
-`git checkout v0.8.0`. `make help` lists the other targets.
+`git checkout v0.8.1`. `make help` lists the other targets.
 
 **Other ways:** a global tool, or into the venv of the project you want to check:
 
 ```sh
-uv tool install "git+https://github.com/epatel/ai-health@v0.8.0"   # or: pipx install "git+..."
-.venv/bin/pip install "git+https://github.com/epatel/ai-health@v0.8.0"   # in your project
+uv tool install "git+https://github.com/epatel/ai-health@v0.8.1"   # or: pipx install "git+..."
+.venv/bin/pip install "git+https://github.com/epatel/ai-health@v0.8.1"   # in your project
 ```
 
 The examples below write `aihealth`; with a project-venv install that is `.venv/bin/aihealth`.

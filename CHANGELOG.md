@@ -7,6 +7,15 @@ Saved scans record the version (`scan.tool_version`), and `aihealth
 history` notes when it changes, so a score jump can be traced to a
 release here.
 
+## 0.8.1 (2026-12-04)
+
+- **The dashboard works again on a fresh install.** opentelemetry-api
+  1.46.0, released the same day, changed `get_logger()`; fastapi 0.165
+  depends on it without an upper bound and calls it the old way, so every
+  dashboard request failed (`aihealth serve`; scan, delta, MCP and the
+  hooks were not affected). aihealth now requires `opentelemetry-api<1.46`
+  until fastapi supports the new version.
+
 ## 0.8.0 (2026-12-04)
 
 - **A path's score between two revisions** (#6). `aihealth scan PATH

@@ -217,7 +217,9 @@ checked on 175k corpus files, none newly skipped, Flutter's
 `base`/`head`) scores a path at two revisions with one config, exit 1
 when it drops by more than `[scan] max_drop` (default 0.1); `engine.scan`
 takes a `rev` and reads committed files in one `cat-file --batch`.
-704 tests, ruff clean, this repo scans at 10.00.
+704 tests, ruff clean, this repo scans at 10.00. 0.8.1 the same day caps
+`opentelemetry-api<1.46`: 1.46.0 broke fastapi 0.165 (every dashboard
+request failed); drop the cap once fastapi supports it.
 Per-milestone history is in git and `CHANGELOG.md`.
 
 **What exists:** an engine for Python, Dart/Flutter, Swift, Rust,
