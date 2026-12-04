@@ -549,6 +549,8 @@ def test_exclude_matching():
     assert is_excluded("a/b/generated/x.dart", ["generated/*"])
     assert is_excluded("build/x.dart", ["build/*"])
     assert not is_excluded("lib/builder.dart", ["build/*"])
+    registrant = "android/app/src/main/java/io/flutter/plugins/GeneratedPluginRegistrant.java"
+    assert is_excluded(registrant, Config().excludes)
 
 
 def test_scan_tree(tmp_path):

@@ -138,6 +138,8 @@ DEFAULT_EXCLUDES: list[str] = [
     "*.tab.cc",
     "*.tab.h",
     "*.tab.hh",
+    # Flutter writes its imports above the "Generated file. Do not edit." comment
+    "GeneratedPluginRegistrant.java",
 ]
 
 DEFAULTS: dict[str, Any] = {

@@ -217,8 +217,9 @@ aihealth isn't installed there; for a global install see [AGENT-INSTALL.md](AGEN
   and fluent setters (`this.x = x; return this;`) each touch one field by design.
 - **Branching**: `else if`, both switch forms (`case ->` and `case :`; `default` and
   `case null, default` are not paths), `catch`, ternaries, labeled `break`/`continue`.
-- **Skipped**: generated files (`@Generated`, protobuf's `DO NOT EDIT`) and Maven's
-  `target/generated-sources/`. Tests in `src/test/java` are scored like other code.
+- **Skipped**: generated files (`@Generated`, protobuf's `DO NOT EDIT`), Maven's
+  `target/generated-sources/` and Flutter's `GeneratedPluginRegistrant.java` (its marker
+  comes after the imports). Tests in `src/test/java` are scored like other code.
 - Java 25's `import module` and statements before `super(..)`/`this(..)` are not in the
   grammar yet, nor are type annotations before varargs or array brackets
   (`Object @Nullable ... args`); the adapter rewrites them before parsing.
