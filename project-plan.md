@@ -217,9 +217,13 @@ checked on 175k corpus files, none newly skipped, Flutter's
 `base`/`head`) scores a path at two revisions with one config, exit 1
 when it drops by more than `[scan] max_drop` (default 0.1); `engine.scan`
 takes a `rev` and reads committed files in one `cat-file --batch`.
-704 tests, ruff clean, this repo scans at 10.00. 0.8.1 the same day caps
-`opentelemetry-api<1.46`: 1.46.0 broke fastapi 0.165 (every dashboard
-request failed); drop the cap once fastapi supports it.
+0.8.1 the same day caps `opentelemetry-api<1.46` (1.46.0 broke fastapi
+0.165: every dashboard request failed; drop the cap once fastapi
+supports it) and drops symlink loops at a revision (Python 3.13 drops
+them on disk; older versions report them as outside). Every tag from
+v0.2.0 now has a GitHub release; new ones come from
+`scripts/release_notes.py` (CLAUDE.md, Version). No open issues or pull
+requests. 705 tests, ruff clean, this repo scans at 10.00.
 Per-milestone history is in git and `CHANGELOG.md`.
 
 **What exists:** an engine for Python, Dart/Flutter, Swift, Rust,
@@ -258,7 +262,21 @@ objects, then compare.
 - Never write into repos you don't own: `scan --save` writes
   `<path>/.aihealth/`, so use `--db` with a scratch path.
 - `.aihealth.toml` excludes `tests/fixtures/*` from this repo's scans.
+- Contributors' pull requests: CI waits for the owner's approval
+  (`action_required`), and auto mode won't run their code until the user
+  asks. Read the whole diff first (tests, workflows, `pyproject.toml`),
+  then run it in a scratch worktree with `PYTHONPATH=<worktree>/src`.
+- CI runs on pushes to `main` only, but `gh workflow run ci.yml --ref
+  BRANCH` runs it on a branch: use that before tagging a release whose
+  fix can't be tested locally (e.g. a dependency change).
+- Only some calibration corpora are on disk under their default paths
+  (`~/Development/go-corpora`, `java-corpora`, the Go toolchain, cargo
+  registry, pub cache, Flutter, pico-sdk, flipper, Xcode checkouts); the
+  TS, JS, Kotlin, Swift, C and shell clones are not.
 
 ## Open questions
 
-None open. Raise new ones here.
+- When fastapi supports opentelemetry-api 1.46, drop the
+  `opentelemetry-api<1.46` cap in `pyproject.toml` (a patch release).
+  The weekly CI run uses the newest versions in range, so it shows when
+  the cap is no longer needed only after the cap is lifted on a branch.
