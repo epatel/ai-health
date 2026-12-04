@@ -142,7 +142,10 @@ closures made up thousands of lines. Resolved in M4 (next section).
     are judged by their element types, like generics.
   - LCOM4 is computed over non-constructor methods that touch at least one
     member, and needs ≥ 4 such methods.
-  - Duplication: literals normalised, identifiers kept, ≥ 50 tokens and
+  - Duplication: literals normalised, identifiers kept (`[duplication]
+    normalize = true` collapses every named leaf to its node type, so
+    renamed copies match: 1.4–2× the findings on net/http, go/types,
+    clap_builder and a Flask app, project scores 0.1–0.7 lower; #12), ≥ 50 tokens and
     ≥ 6 lines, never crossing a function boundary. Matches are found within
     a file and, in scan mode, across files (`[duplication] cross_file`).
     The finding is per function, with severity 1.0 at 6 duplicated lines
@@ -252,6 +255,13 @@ names must be plain words matching `[A-Za-z0-9_][A-Za-z0-9_-]*`.
   marker (automake, CMake, qmake, "DO NOT EDIT/MODIFY", "@generated",
   "auto-generated"). This matched 27/1,766 site-packages and 23/2,912
   Flutter files, all genuinely generated.
+  Since #11 the marker must sit in the leading comments (before the
+  first code token; preprocessor lines are passed over, so flex's
+  `#line`/`#define` preamble still counts). Markers in strings or later
+  comments had skipped 50 of 1,145 marked files on the Rust, Go and
+  Python corpora, all hand-written (generators printing the marker, doc
+  comments saying "auto-generated"). `[scan] skip_generated = false`
+  turns the skip off.
 - LCOM4 counts only instance state (Python: attributes assigned as
   `self.x = ...`; Dart: non-static fields) plus method calls. Class
   constants read through `self` no longer tie methods together, which had

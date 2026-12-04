@@ -58,7 +58,7 @@ def _clones(modules: list[Module], config: Config):
     dup = config.section("duplication")
     if not config.weight_anywhere("code_duplication"):
         return []
-    index = DuplicationIndex(min_tokens=dup["min_tokens"], min_lines=dup["min_lines"])
+    index = DuplicationIndex(dup["min_tokens"], dup["min_lines"], dup["normalize"])
     for m in modules:
         index.add(m, adapter_for(m.path, config, m.source))
     return index.clones()
@@ -102,6 +102,12 @@ def too_large(size: int, config: Config) -> str | None:
     if size <= limit_kb * 1024:
         return None
     return f"over scan.max_file_kb: {-(-size // 1024)} KB > {limit_kb} KB"
+
+
+def skip_as_generated(source: bytes, config: Config) -> bool:
+    """A generated file (see `is_generated`), unless `scan.skip_generated`
+    is off."""
+    return config.section("scan")["skip_generated"] and is_generated(source)
 
 
 def discover(root: Path, config: Config) -> list[str]:
@@ -225,7 +231,7 @@ def scan(root: str | Path, config: Config) -> ScanResult:
         except OSError as e:
             skipped.append((rel, str(e)))
             continue
-        if is_generated(source):
+        if skip_as_generated(source, config):
             skipped.append((rel, "generated"))
             continue
         module = parse(source, rel, config)

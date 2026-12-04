@@ -3,7 +3,9 @@
 Tokens come from the language adapter (`adapter.tokens`): by default the
 leaves of the syntax tree, with literals collapsed to their type (so `pad(8)`
 and `pad(16)` match) and identifiers kept (renamed code is not reported,
-which keeps false positives in repetitive Flutter widget code down). Only
+which keeps false positives in repetitive Flutter widget code down).
+`[duplication] normalize = true` collapses identifiers too, so copies
+with renamed names are found (type-2 clones). Only
 tokens on lines owned by a scored function count, and clones never cross a
 function boundary.
 
@@ -79,6 +81,7 @@ class DuplicationIndex:
 
     min_tokens: int = 50
     min_lines: int = 6
+    normalize: bool = False  # identifiers and literals as placeholders (type-2 clones)
     _vocab: dict[str, int] = field(default_factory=dict)
     _streams: list[_Stream] = field(default_factory=list)
 
@@ -88,7 +91,7 @@ class DuplicationIndex:
             return
         owner_of_line = _owner_of_line(funcs)
         stream = _Stream(module.path, [], [], [], [f.qualname for f in funcs])
-        for key, line in adapter.tokens(module.root):
+        for key, line in adapter.tokens(module.root, self.normalize):
             owner = owner_of_line.get(line)
             if owner is not None:
                 stream.ids.append(self._vocab.setdefault(key, len(self._vocab)))

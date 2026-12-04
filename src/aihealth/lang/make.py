@@ -222,9 +222,10 @@ class MakeAdapter(LanguageAdapter):
     def language_smells(self, module: Module) -> list[LanguageSmell]:
         return missing_phony(module.root)
 
-    def tokens(self, root: Node) -> Iterator[tuple[str, int]]:
+    def tokens(self, root: Node, normalize: bool = False) -> Iterator[tuple[str, int]]:
         """Words and symbols of the raw text (recipes are opaque to the make
-        tree), comments removed, numbers collapsed."""
+        tree), comments removed, numbers collapsed. Words stay as they are
+        even with ``normalize``: there's no tree to tell names from keywords."""
         for row, line in enumerate(text(root).split("\n")):
             for tok in _TOKEN.findall(line.split("#", 1)[0]):
                 yield ("NUM" if tok.isdigit() else f"t:{tok}"), row + 1

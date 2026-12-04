@@ -221,7 +221,7 @@ class RustAdapter(LanguageAdapter):
     def _skip_for_loc(self, node: Node) -> bool:
         return node.type in self.comment_types or self._skipped(node)
 
-    def tokens(self, root: Node) -> Iterator[tuple[str, int]]:
+    def tokens(self, root: Node, normalize: bool = False) -> Iterator[tuple[str, int]]:
         """Duplication tokens without those of skipped test modules."""
         skipped = {
             line
@@ -229,7 +229,7 @@ class RustAdapter(LanguageAdapter):
             if self._skipped(n)
             for line in range(_line(n), _end_line(n) + 1)
         }
-        return ((key, line) for key, line in super().tokens(root) if line not in skipped)
+        return ((key, line) for key, line in super().tokens(root, normalize) if line not in skipped)
 
     # --- metric hooks --------------------------------------------------------------------
 

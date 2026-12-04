@@ -21,10 +21,9 @@ from pathlib import Path
 
 from aihealth import gitutil
 from aihealth.config import Config
-from aihealth.engine import is_excluded, score_source, too_large
+from aihealth.engine import is_excluded, score_source, skip_as_generated, too_large
 from aihealth.gitutil import ChangedFile, Revisions
 from aihealth.lang import is_supported, may_be_script
-from aihealth.lang.base import is_generated
 from aihealth.scoring import FileScore, suppressions_json
 from aihealth.smells import Finding
 
@@ -214,7 +213,7 @@ def _file_delta(root: Path, ch: ChangedFile, revs: Revisions, config: Config) ->
     after = gitutil.read_file(root, revs.head, ch.path)
     if after is None:
         return "unreadable"
-    if is_generated(after):
+    if skip_as_generated(after, config):
         return "generated"
     before = gitutil.read_file(root, revs.base, ch.old_path) if _has_before(ch, revs) else None
     return delta_for_contents(ch, before, after, config)

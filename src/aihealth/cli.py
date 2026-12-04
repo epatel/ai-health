@@ -65,9 +65,8 @@ def _scan_dir(root: Path, args: argparse.Namespace) -> int:
 def _scan_file(path: Path, args: argparse.Namespace) -> int:
     """Score one file on its own (duplication within the file only), with
     the config of the project it belongs to."""
-    from aihealth.engine import ScanResult, project_path, score_source
+    from aihealth.engine import ScanResult, project_path, score_source, skip_as_generated
     from aihealth.lang import is_supported_file
-    from aihealth.lang.base import is_generated
 
     if args.save:
         print("error: --save needs a directory (one file is not a project scan)", file=sys.stderr)
@@ -85,7 +84,7 @@ def _scan_file(path: Path, args: argparse.Namespace) -> int:
         print(f"config error: {e}", file=sys.stderr)
         return 2
     source = path.read_bytes()
-    if is_generated(source):
+    if skip_as_generated(source, config):
         print(f"skipped {rel}: generated file", file=sys.stderr)
         return 0
     fs = score_source(source, rel, config)

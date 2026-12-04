@@ -332,6 +332,70 @@ def test_duplication_finding_in_file_score():
     assert "b" in found[0].message or "a" in found[0].message
 
 
+RENAMED_BODY = """
+    acc = 1
+    for row in rows:
+        if row.cost > 50:
+            acc += row.cost * 0.5
+        else:
+            acc += row.cost
+        if row.member:
+            acc -= 7
+    emit("sum", acc)
+    return round(acc, 3)
+"""
+OTHER_BODY = """
+    seen = {}
+    for name in items:
+        key = name.strip().lower()
+        if not key or key.startswith("#"):
+            continue
+        seen[key] = seen.get(key, 0) + 1
+    ranked = sorted(seen.items(), key=lambda kv: -kv[1])
+    print(ranked[:10])
+    return dict(ranked)
+"""
+TS_CLONE = """
+function {name}({items}: Item[]): number {{
+    let {total} = 0;
+    for (const {item} of {items}) {{
+        if ({item}.price > {limit}) {{
+            {total} += {item}.price * 0.9;
+        }} else {{
+            {total} += {item}.price;
+        }}
+    }}
+    console.log("total", {total});
+    return {total};
+}}
+"""
+
+
+def _normalized(tmp_path) -> Config:
+    (tmp_path / ".aihealth.toml").write_text("[duplication]\nnormalize = true\n")
+    return load_config(tmp_path)
+
+
+def test_renamed_copy_found_only_with_normalize(tmp_path):
+    src = f"def a(items):{CLONE_BODY}\ndef b(rows):{RENAMED_BODY}"
+    assert "code_duplication" not in smells(src, "r.py")
+    found = smells(src, "r.py", _normalized(tmp_path))["code_duplication"]
+    assert {f.symbol for f in found} == {"a", "b"}
+
+
+def test_renamed_copy_found_in_typescript(tmp_path):
+    a = TS_CLONE.format(name="a", items="items", total="total", item="item", limit=100)
+    b = TS_CLONE.format(name="b", items="rows", total="acc", item="row", limit=5)
+    assert "code_duplication" not in smells(a + b, "r.ts")
+    found = smells(a + b, "r.ts", _normalized(tmp_path))["code_duplication"]
+    assert {f.symbol for f in found} == {"a", "b"}
+
+
+def test_normalize_keeps_different_code_apart(tmp_path):
+    src = f"def a(items):{CLONE_BODY}\ndef b(items):{OTHER_BODY}"
+    assert "code_duplication" not in smells(src, "o.py", _normalized(tmp_path))
+
+
 # --- config --------------------------------------------------------------------------
 
 

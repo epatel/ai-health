@@ -7,6 +7,27 @@ Saved scans record the version (`scan.tool_version`), and `aihealth
 history` notes when it changes, so a score jump can be traced to a
 release here.
 
+## Unreleased
+
+- **Generated-file markers count only in the leading comments** (#11).
+  A marker such as "do not edit" or "@generated" now skips a file only
+  when it is in the comments before the first line of code (shebang,
+  encoding line, license and block comments, a Python module docstring).
+  A file whose code merely contains the marker, say in a string a tool
+  writes into its output, is scored now. On the Rust, Go and Python
+  corpora 50 of 1,145 skipped files are scored now, all hand-written
+  (code generators and doc comments that mention "auto-generated").
+  `[scan] skip_generated = false` scores marked files too; together with
+  `[scan] exclude` globs it names generated code explicitly (README).
+  Project scores can change where such files exist.
+
+- **Duplication can find renamed copies** (#12). `[duplication]
+  normalize = true` compares identifiers as placeholders, as literals
+  already are, so a copied function with renamed variables and changed
+  constants is reported. Keywords and operators still have to match.
+  Off by default, so scores are unchanged; turned on, it finds
+  1.4–2× as many duplicated functions on real code.
+
 ## 0.7.2 (2026-11-28)
 
 - **A code health badge for a README.** `aihealth scan --format badge`

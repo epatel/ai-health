@@ -12,6 +12,7 @@ Example `.aihealth.toml`::
     [scan]
     exclude = ["legacy/**"]     # added to the default excludes
     max_file_kb = 1024          # larger files aren't scored (scan, delta, hooks, MCP)
+    skip_generated = false      # also score files marked generated (default: true)
 
     [dart]
     test_closure_calls = ["group", "test", "testWidgets", "patrolTest"]
@@ -34,6 +35,9 @@ Example `.aihealth.toml`::
     [go]
     count_error_checks = true   # score `if err != nil { return .. }` (default: false)
     test_closure_calls = ["Run"]   # `t.Run("name", func(t *testing.T) {..})`
+
+    [duplication]
+    normalize = true            # find copies with renamed identifiers too
 
     [[overrides]]               # for some files (see overrides.py); later tables win
     paths = ["tests/*", "legacy/*"]   # same matching as scan.exclude
@@ -139,11 +143,16 @@ DEFAULT_EXCLUDES: list[str] = [
 DEFAULTS: dict[str, Any] = {
     "thresholds": DEFAULT_THRESHOLDS,
     "weights": DEFAULT_WEIGHTS,
-    "scan": {"exclude": [], "use_default_excludes": True, "max_file_kb": 1024},
+    "scan": {
+        "exclude": [],
+        "use_default_excludes": True,
+        "max_file_kb": 1024,
+        "skip_generated": True,
+    },
     # see scoring.py; calibrated in M11 (cards/code-health-model.md)
     "score": {"decay": 15.0, "symbol_cap": 4.0, "density_loc": 300.0},
     "primitive_obsession": {"min_params": 10},
-    "duplication": {"min_tokens": 50, "min_lines": 6, "cross_file": True},
+    "duplication": {"min_tokens": 50, "min_lines": 6, "cross_file": True, "normalize": False},
     # score drops up to this are ignored when no smell is new/worse: when a file
     # shrinks, its remaining smelly functions cover a bigger share of it
     "delta": {"tolerance": 0.1},
@@ -202,6 +211,8 @@ KEY_DOCS: dict[str, str] = {
     "scan.use_default_excludes": "Keep the built-in excludes (generated code, "
     "build output, vendored dependency folders, virtual environments).",
     "scan.max_file_kb": "Files larger than this are not scored in scan, delta, the hooks and MCP.",
+    "scan.skip_generated": "Skip files whose leading comments mark them generated "
+    '("DO NOT EDIT", "@generated", ...); false scores them too.',
     "score.decay": "score = 10 - 9 x (1 - exp(-penalty / decay)): larger is more lenient.",
     "score.symbol_cap": "Cap on the summed penalty of one function or class.",
     "score.density_loc": "Function/class penalties of files above this many code lines "
@@ -209,6 +220,8 @@ KEY_DOCS: dict[str, str] = {
     "primitive_obsession.min_params": "Minimum typed parameters in a file before the check runs.",
     "duplication.min_tokens": "Minimum tokens in a clone.",
     "duplication.min_lines": "Minimum lines in a clone.",
+    "duplication.normalize": "Also match copies with renamed identifiers (type-2 clones): "
+    "names compare as placeholders, like literals. Makefiles keep their words.",
     "duplication.cross_file": "Also find clones across files in a scan "
     "(delta compares within each file).",
     "delta.tolerance": "Score drops up to this are ignored when no smell is new or worse.",
