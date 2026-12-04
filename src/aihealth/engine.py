@@ -181,14 +181,16 @@ def _follow_links(
 
 def _link_end(rel: str, links: dict[str, gitutil.Blob], targets: dict[str, bytes]) -> str | None:
     """The path a chain of symlinks starting at ``rel`` ends at, or None if it
-    leaves the root (or loops)."""
+    leaves the root. A loop ends at a link, which is no file, so it is
+    dropped (Python 3.13+ drops it on disk too; older versions report it as
+    outside)."""
     path: str | None = rel
     for _ in range(_MAX_LINK_HOPS):
         raw = targets.get(links[path].oid, b"").decode("utf-8", "replace")
         path = gitutil.link_target(path, raw)
         if path not in links:
             return path
-    return None
+    return path
 
 
 def _wanted_blob(rel: str, blob: gitutil.Blob, config: Config) -> bool:

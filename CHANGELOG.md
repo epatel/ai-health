@@ -16,6 +16,10 @@ release here.
   hooks were not affected). aihealth now requires `opentelemetry-api<1.46`
   until fastapi supports the new version.
 
+- `scan --base`: a symlink loop at a revision is dropped instead of
+  reported as leading out of the project (Python 3.13+ drops it on disk
+  too; the 0.8.0 test failed there).
+
 ## 0.8.0 (2026-12-04)
 
 - **A path's score between two revisions** (#6). `aihealth scan PATH

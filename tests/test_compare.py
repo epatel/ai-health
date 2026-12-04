@@ -84,14 +84,12 @@ def test_scan_at_revision_ignores_the_working_tree(repo):
 
 def test_symlinks_at_a_revision_are_followed_as_on_disk(repo):
     """In the scanned folder: scored as the target (chains too). Out of it:
-    reported, not read. To a folder, nowhere, or in a loop: dropped."""
+    reported, not read. To a folder or nowhere: dropped."""
     src = repo / "src"
     os.symlink("app.py", src / "alias.py")
     os.symlink("alias.py", src / "chain.py")
     os.symlink("../outside.py", src / "out.py")
     os.symlink("missing.py", src / "dangling.py")
-    os.symlink("loop_b.py", src / "loop_a.py")
-    os.symlink("loop_a.py", src / "loop_b.py")
     (src / "pkg").mkdir()
     (src / "pkg" / "m.py").write_text(CLEAN)
     os.symlink("pkg", src / "pkg_link")
@@ -106,6 +104,17 @@ def test_symlinks_at_a_revision_are_followed_as_on_disk(repo):
         "pkg/m.py",
     }
     assert ("out.py", "symlink outside the project") in at_head.skipped
+
+
+def test_symlink_loop_at_a_revision_is_dropped(repo):
+    """On disk a loop is reported as outside before Python 3.13 and dropped
+    from 3.13 on (`Path.resolve` stopped raising); at a commit it's dropped."""
+    os.symlink("loop_b.py", repo / "src" / "loop_a.py")
+    os.symlink("loop_a.py", repo / "src" / "loop_b.py")
+    commit(repo)
+    at_head = scan(repo / "src", Config(), "HEAD")
+    assert {f.path for f in at_head.files} == {"app.py", "keep.py"}
+    assert at_head.skipped == []
 
 
 def test_tree_files_marks_symlinks(repo):
