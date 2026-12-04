@@ -16,8 +16,9 @@ parsing via tree-sitter, history in SQLite.
   `make link` puts `aihealth` in `~/.local/bin`
 - Test: `make test` (one test: `.venv/bin/pytest tests/test_cli.py::test_help_exits_cleanly`)
 - Lint / format: `make lint` · `make fmt`
-- Scan: `.venv/bin/aihealth scan PATH [--format text|markdown|json|badge] [--max-findings N] [-v] [--fail-under 7] [--report [AI-HEALTH.md|x.html]]`
-  (PATH = directory, or a single file scored on its own with its project's config)
+- Scan: `.venv/bin/aihealth scan PATH [--format text|markdown|json|badge] [--max-findings N] [-v] [--fail-under 7] [--report [AI-HEALTH.md|x.html]] [--base REV [--head REV]]`
+  (PATH = directory, or a single file scored on its own with its project's config;
+  `--base` compares the directory's score with REV, exit 1 = dropped more than `[scan] max_drop`)
   (config: `PATH/.aihealth.toml`; `.venv/bin/aihealth config [PATH] [--format text|json|toml]`
   lists every key with its default, value and meaning; `--file FILE` shows one file's values
   and which `[[overrides]]` table set them)

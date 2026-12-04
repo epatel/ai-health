@@ -35,13 +35,13 @@ make link    # optional: symlink aihealth into ~/.local/bin (PREFIX=... to chang
 
 The clone runs whatever is checked out. Scores can change between releases (see
 [CHANGELOG.md](CHANGELOG.md)), so for the same scores everywhere check out a release first:
-`git checkout v0.7.2`. `make help` lists the other targets.
+`git checkout v0.8.0`. `make help` lists the other targets.
 
 **Other ways:** a global tool, or into the venv of the project you want to check:
 
 ```sh
-uv tool install "git+https://github.com/epatel/ai-health@v0.7.2"   # or: pipx install "git+..."
-.venv/bin/pip install "git+https://github.com/epatel/ai-health@v0.7.2"   # in your project
+uv tool install "git+https://github.com/epatel/ai-health@v0.8.0"   # or: pipx install "git+..."
+.venv/bin/pip install "git+https://github.com/epatel/ai-health@v0.8.0"   # in your project
 ```
 
 The examples below write `aihealth`; with a project-venv install that is `.venv/bin/aihealth`.
@@ -59,11 +59,20 @@ aihealth delta --format markdown    # agent-oriented output (also: text, json)
 
 aihealth scan path/to/repo --format markdown --max-findings 20
 aihealth scan . --fail-under 7      # CI gate on the project score
+aihealth scan src --base main       # src/'s score vs main: exit 1 if it dropped more than [scan] max_drop
+aihealth scan src --base v1.0 --head HEAD   # between two commits, the working tree aside
 aihealth scan . --report            # full report in AI-HEALTH.md (renders on GitHub)
 aihealth scan . --report ai-health.html   # the same as a self-contained page for a browser
 aihealth scan . --format badge      # shields.io badge JSON: BADGE.md puts it in your README
 aihealth scan src/app.py            # one file (also: x.dart, main.rs, app.tsx, app.js, x.c, x.cpp, x.m, x.sh, bin/deploy, Makefile, CMakeLists.txt)
 ```
+
+`scan PATH --base REV` scores PATH as committed at REV and in the working tree (or at
+`--head REV`), both with the current `.aihealth.toml`, and lists the files that moved the
+score, those lowering it most first. `delta` judges each changed file; this gates the
+whole path, so a drop spread thinly over many files, or a healthy file deleted, fails
+too. It exits 1 when the score drops by more than `[scan] max_drop` (default 0.1).
+`--fail-under`, `--report` and `--save` apply to the working-tree side.
 
 ## History
 
@@ -106,7 +115,7 @@ Tools:
 | `review_changes` | Delta of uncommitted (or `staged`) changes vs `base`. Call after editing |
 | `preview_change` | Score proposed `content` for a file against the current file without writing it |
 | `score_file` | All smells in one file |
-| `scan_project` | Project overview |
+| `scan_project` | Project overview; with `base` (and `head`), the path's score compared with that revision |
 | `explain_smell` | What a smell measures and how to fix it |
 | `list_config` | Every `.aihealth.toml` setting: default, project value, meaning (`output="toml"`: a commented config file; `file`: one file's values and which override set them) |
 
@@ -416,6 +425,7 @@ primitive_obsession = 0          # 0 disables a smell
 [scan]
 exclude = ["legacy/*"]           # added to defaults (*.g.dart, *.freezed.dart, build/, ...)
 skip_generated = false           # also score files marked generated (default: true)
+max_drop = 0.0                   # scan --base REV fails on any drop (default: 0.1)
 
 [duplication]
 normalize = true                 # also find copies with renamed identifiers (default: false)

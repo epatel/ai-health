@@ -13,6 +13,7 @@ Example `.aihealth.toml`::
     exclude = ["legacy/**"]     # added to the default excludes
     max_file_kb = 1024          # larger files aren't scored (scan, delta, hooks, MCP)
     skip_generated = false      # also score files marked generated (default: true)
+    max_drop = 0.0              # scan --base REV: exit 1 on a larger score drop (default: 0.1)
 
     [dart]
     test_closure_calls = ["group", "test", "testWidgets", "patrolTest"]
@@ -150,6 +151,7 @@ DEFAULTS: dict[str, Any] = {
         "use_default_excludes": True,
         "max_file_kb": 1024,
         "skip_generated": True,
+        "max_drop": 0.1,
     },
     # see scoring.py; calibrated in M11 (cards/code-health-model.md)
     "score": {"decay": 15.0, "symbol_cap": 4.0, "density_loc": 300.0},
@@ -215,6 +217,9 @@ KEY_DOCS: dict[str, str] = {
     "scan.max_file_kb": "Files larger than this are not scored in scan, delta, the hooks and MCP.",
     "scan.skip_generated": "Skip files whose leading comments mark them generated "
     '("DO NOT EDIT", "@generated", ...); false scores them too.',
+    "scan.max_drop": "With `scan PATH --base REV`: exit 1 when the score of PATH drops by "
+    "more than this (rounded scores). Unlike delta.tolerance it covers every file, deleted "
+    "ones too, whether or not a smell got worse.",
     "score.decay": "score = 10 - 9 x (1 - exp(-penalty / decay)): larger is more lenient.",
     "score.symbol_cap": "Cap on the summed penalty of one function or class.",
     "score.density_loc": "Function/class penalties of files above this many code lines "

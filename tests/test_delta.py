@@ -1,10 +1,10 @@
 """Delta mode (M5): git plumbing, pairing, verdicts and CLI."""
 
 import json
-import subprocess
 from pathlib import Path
 
 import pytest
+from helpers import git
 
 from aihealth import gitutil
 from aihealth.cli import main
@@ -23,16 +23,6 @@ NESTED = (
     "                    y -= 1\n"
     "    return x\n"
 )
-
-
-def git(root: Path, *args: str) -> str:
-    return subprocess.run(
-        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
-        cwd=root,
-        check=True,
-        capture_output=True,
-        text=True,
-    ).stdout
 
 
 @pytest.fixture

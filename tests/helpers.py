@@ -1,4 +1,7 @@
-"""Shared helpers for the per-language adapter tests."""
+"""Shared test helpers: adapter checks, and git in a temporary repository."""
+
+import subprocess
+from pathlib import Path
 
 from aihealth.engine import score_source
 from aihealth.lang import adapter_for
@@ -17,6 +20,17 @@ def check_base_types(path: str, table: str) -> None:
 def findings_of(src: str, path: str, smell: str) -> list:
     """Findings of one smell when ``src`` is scored as ``path``."""
     return [f for f in score_source(src.encode(), path).findings if f.smell == smell]
+
+
+def git(root: Path, *args: str) -> str:
+    """Run git in ``root`` with a test identity; its stdout."""
+    return subprocess.run(
+        ["git", "-c", "user.email=t@example.com", "-c", "user.name=t", *args],
+        cwd=root,
+        check=True,
+        capture_output=True,
+        text=True,
+    ).stdout
 
 
 # SonarSource cognitive-complexity examples plus ECMAScript constructs, as

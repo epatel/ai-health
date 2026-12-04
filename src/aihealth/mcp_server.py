@@ -17,6 +17,7 @@ from pathlib import Path
 from typing import Literal
 
 from aihealth import gitutil
+from aihealth.compare import compare, render_comparison
 from aihealth.config import DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS, Config, ConfigError, load_config
 from aihealth.delta import DeltaResult, delta_for_contents, run_delta
 from aihealth.engine import project_path, scan, score_source, too_large
@@ -40,7 +41,7 @@ is DEGRADED, fix the listed new/worsened smells in the code you touched before f
 - Before writing a large rewrite of a file, `preview_change` scores the proposed content \
 against the current file without touching disk.
 - `score_file` shows all smells in one file; `scan_project` lists the worst files and top \
-refactoring targets; `explain_smell` explains a smell and how to fix it.
+refactoring targets (with `base`, it compares the path's score with that revision); `explain_smell` explains a smell and how to fix it.
 - `list_config` lists every `.aihealth.toml` setting (default, project value, meaning); \
 output="toml" gives a complete commented config file to edit.
 Scores: healthy >= 9, warning 4-9, alert < 4. Fix hints are suggestions; keep behaviour unchanged.
@@ -132,15 +133,28 @@ def preview_change(
 
 
 def scan_project(
-    path: str = ".", output: Output = "markdown", top: int = 10, max_findings: int = 10
+    path: str = ".",
+    output: Output = "markdown",
+    top: int = 10,
+    max_findings: int = 10,
+    base: str | None = None,
+    head: str | None = None,
 ) -> str:
     """Code health overview of every supported file under `path`: project
-    score (LoC-weighted), worst files, and top refactoring targets."""
+    score (LoC-weighted), worst files, and top refactoring targets. With
+    `base` (a git revision, e.g. the merge base), compares the score of
+    `path` there with the working tree (or `head`): degraded when it dropped
+    by more than `[scan] max_drop`."""
     root = _base_dir(path)
     if not root.is_dir():
         raise ToolInputError(f"not a directory: {root}")
-    result = scan(root, load_config(root))
-    return render_scan(result, output, _options(max_findings, top))
+    config = load_config(root)
+    if base is None:
+        if head is not None:
+            raise ToolInputError("head needs base")
+        return render_scan(scan(root, config), output, _options(max_findings, top))
+    cmp = compare(root, config, gitutil.Revisions(base, head or gitutil.WORKTREE))
+    return render_comparison(cmp, output, _options(max_findings, top))
 
 
 def explain_smell(smell: str) -> str:

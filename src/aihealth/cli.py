@@ -36,12 +36,30 @@ def _report_options(args: argparse.Namespace) -> ReportOptions:
 
 def _cmd_scan(args: argparse.Namespace) -> int:
     target = Path(args.path)
+    problem = _compare_problem(target, args)
+    if problem:
+        print(f"error: {problem}", file=sys.stderr)
+        return 2
     if target.is_file():
         return _scan_file(target, args)
     if target.is_dir():
-        return _scan_dir(target, args)
+        return _compare_dir(target, args) if args.base else _scan_dir(target, args)
     print(f"no such file or directory: {target}", file=sys.stderr)
     return 2
+
+
+def _compare_problem(target: Path, args: argparse.Namespace) -> str | None:
+    """Why the --base/--head options can't be used as given, or None."""
+    if args.base is None:
+        return "--head needs --base" if args.head else None
+    if target.is_file():
+        return "--base compares a directory (for one file's change use: aihealth delta FILE)"
+    if args.format == "badge":
+        return "--format badge shows one score, not a comparison"
+    records_worktree = args.save or args.report
+    if args.head and records_worktree:
+        return "--save and --report record the working tree, so they don't go with --head"
+    return None
 
 
 def _scan_dir(root: Path, args: argparse.Namespace) -> int:
@@ -54,6 +72,31 @@ def _scan_dir(root: Path, args: argparse.Namespace) -> int:
         return 2
     result = scan(root, config)
     print(render_scan(result, args.format, _report_options(args)))
+    return _finish_scan(result, root, config, args)
+
+
+def _compare_dir(root: Path, args: argparse.Namespace) -> int:
+    """`scan PATH --base REV [--head REV]`: exit 1 when the score dropped by
+    more than `[scan] max_drop` (or is below --fail-under)."""
+    from aihealth import gitutil
+    from aihealth.compare import compare, render_comparison
+    from aihealth.delta import DEGRADED
+
+    revs = gitutil.Revisions(args.base, args.head or gitutil.WORKTREE)
+    try:
+        config = load_config(root, args.config)
+        cmp = compare(root, config, revs)
+    except (gitutil.GitError, ConfigError) as e:
+        print(f"error: {e}", file=sys.stderr)
+        return 2
+    print(render_comparison(cmp, args.format, _report_options(args)))
+    status = _finish_scan(cmp.head, root, config, args)
+    return status or (1 if cmp.verdict == DEGRADED else 0)
+
+
+def _finish_scan(result, root: Path, config, args: argparse.Namespace) -> int:
+    """--report, --save and --fail-under for a directory scan: 2 if the
+    report can't be written, 1 below the score, else 0."""
     if not _write_report(result, root, args.report):
         return 2
     if args.save:
@@ -250,36 +293,7 @@ def build_parser() -> argparse.ArgumentParser:
     parser.add_argument("--version", action="version", version=f"aihealth {__version__}")
     sub = parser.add_subparsers(dest="command", required=True)
 
-    scan = sub.add_parser("scan", help="score a directory tree, or a single file")
-    scan.add_argument("path", nargs="?", default=".", help="directory or file (default: .)")
-    scan.add_argument(
-        "--format",
-        choices=SCAN_FORMATS,
-        default="text",
-        help="badge: shields.io endpoint JSON for a README badge",
-    )
-    scan.add_argument("--max-findings", type=int, default=10, help="markdown: findings listed")
-    scan.add_argument("--top", type=int, default=10, help="files to list in text output")
-    scan.add_argument("-v", "--verbose", action="store_true", help="list every finding")
-    scan.add_argument("--functions", action="store_true", help="include function metrics (json)")
-    scan.add_argument("--config", help="config file (default: <path>/.aihealth.toml)")
-    scan.add_argument(
-        "--fail-under",
-        type=float,
-        metavar="SCORE",
-        help="exit 1 if the (project/file) score is below",
-    )
-    scan.add_argument(
-        "--report",
-        nargs="?",
-        const=DEFAULT_REPORT,
-        metavar="FILE",
-        help="also write a full report: .md (renders on GitHub) or .html (opens in a browser); "
-        f"without FILE: {DEFAULT_REPORT} in the scanned project",
-    )
-    scan.add_argument("--save", action="store_true", help="store the scan in the history DB")
-    scan.add_argument("--db", help="history DB (default: <path>/.aihealth/health.db)")
-    scan.set_defaults(func=_cmd_scan)
+    _add_scan_parser(sub)
 
     history = sub.add_parser("history", help="list saved scans with score changes")
     history.add_argument("path", nargs="?", default=".")
@@ -320,6 +334,46 @@ def build_parser() -> argparse.ArgumentParser:
     _add_hook_parser(sub)
 
     return parser
+
+
+def _add_scan_parser(sub) -> None:
+    scan = sub.add_parser("scan", help="score a directory tree, or a single file")
+    scan.add_argument("path", nargs="?", default=".", help="directory or file (default: .)")
+    scan.add_argument(
+        "--format",
+        choices=SCAN_FORMATS,
+        default="text",
+        help="badge: shields.io endpoint JSON for a README badge",
+    )
+    scan.add_argument("--max-findings", type=int, default=10, help="markdown: findings listed")
+    scan.add_argument("--top", type=int, default=10, help="files to list in text output")
+    scan.add_argument("-v", "--verbose", action="store_true", help="list every finding")
+    scan.add_argument("--functions", action="store_true", help="include function metrics (json)")
+    scan.add_argument("--config", help="config file (default: <path>/.aihealth.toml)")
+    scan.add_argument(
+        "--fail-under",
+        type=float,
+        metavar="SCORE",
+        help="exit 1 if the (project/file) score is below",
+    )
+    scan.add_argument(
+        "--report",
+        nargs="?",
+        const=DEFAULT_REPORT,
+        metavar="FILE",
+        help="also write a full report: .md (renders on GitHub) or .html (opens in a browser); "
+        f"without FILE: {DEFAULT_REPORT} in the scanned project",
+    )
+    scan.add_argument(
+        "--base",
+        metavar="REV",
+        help="compare the directory's score with its score at REV (exit 1 if it dropped by "
+        "more than [scan] max_drop)",
+    )
+    scan.add_argument("--head", metavar="REV", help="with --base: REV instead of the working tree")
+    scan.add_argument("--save", action="store_true", help="store the scan in the history DB")
+    scan.add_argument("--db", help="history DB (default: <path>/.aihealth/health.db)")
+    scan.set_defaults(func=_cmd_scan)
 
 
 def _add_config_parser(sub) -> None:

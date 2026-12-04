@@ -7,7 +7,7 @@ from __future__ import annotations
 
 import os
 import subprocess
-from collections.abc import Iterable
+from collections.abc import Iterable, Iterator
 from dataclasses import dataclass
 from pathlib import Path
 
@@ -148,6 +148,57 @@ def _wanted(root: Path, rel: str, config: Config) -> bool:
         return False
 
 
+def _blob_candidates(entries: dict[str, gitutil.Blob], config: Config) -> list[str]:
+    """The paths worth reading at a commit, virtual environments left out
+    with the default excludes (as `_candidates` does on disk)."""
+    use_default = config.section("scan")["use_default_excludes"]
+    venvs = _venv_dirs(list(entries)) if use_default else ()
+    wanted = (rel for rel, blob in entries.items() if _wanted_blob(rel, blob, config))
+    return sorted(rel for rel in wanted if not rel.startswith(venvs))
+
+
+_MAX_LINK_HOPS = 40  # like the kernel's limit on nested symlinks
+
+
+def _follow_links(
+    root: Path, entries: dict[str, gitutil.Blob]
+) -> tuple[dict[str, gitutil.Blob], list[str]]:
+    """Symlinks at a commit replaced by the file they lead to inside
+    ``root``, as reading them on disk would (files, links leading out).
+    Links to a folder or to nothing are dropped."""
+    links = {rel: blob for rel, blob in entries.items() if blob.link}
+    files = {rel: blob for rel, blob in entries.items() if not blob.link}
+    targets = gitutil.read_blobs(root, list({blob.oid for blob in links.values()}))
+    outside = []
+    for rel in sorted(links):
+        target = _link_end(rel, links, targets)
+        if target is None:
+            outside.append(rel)
+        elif target in files:
+            files[rel] = files[target]
+    return files, outside
+
+
+def _link_end(rel: str, links: dict[str, gitutil.Blob], targets: dict[str, bytes]) -> str | None:
+    """The path a chain of symlinks starting at ``rel`` ends at, or None if it
+    leaves the root (or loops)."""
+    path: str | None = rel
+    for _ in range(_MAX_LINK_HOPS):
+        raw = targets.get(links[path].oid, b"").decode("utf-8", "replace")
+        path = gitutil.link_target(path, raw)
+        if path not in links:
+            return path
+    return None
+
+
+def _wanted_blob(rel: str, blob: gitutil.Blob, config: Config) -> bool:
+    """Like `_wanted` for a file at a commit; a script's shebang is checked
+    once its content is read."""
+    if not (is_supported(rel) or may_be_script(rel)):
+        return False
+    return not is_excluded(rel, config.excludes) and not too_large(blob.size, config)
+
+
 def _venv_dirs(files: list[str]) -> tuple[str, ...]:
     """Folders holding a `pyvenv.cfg`: virtual environments, whatever their
     name (`.venv/` and `venv/` are excluded anyway). Their `bin/` holds
@@ -220,17 +271,17 @@ class ScanResult:
         }
 
 
-def scan(root: str | Path, config: Config) -> ScanResult:
+def scan(root: str | Path, config: Config, rev: str | None = gitutil.WORKTREE) -> ScanResult:
+    """Score the supported files under ``root``: on disk, or as committed at
+    ``rev`` (tracked files only, scored with ``config`` all the same)."""
     root = Path(root).resolve()
+    skipped: list[tuple[str, str]] = []
+    if rev is gitutil.WORKTREE:
+        sources = _worktree_sources(root, config, skipped)
+    else:
+        sources = _revision_sources(root, rev, config, skipped)
     modules: list[Module] = []
-    wanted, outside = _discover(root, config)
-    skipped = [(rel, "symlink outside the project") for rel in outside]
-    for rel in wanted:
-        try:
-            source = (root / rel).read_bytes()
-        except OSError as e:
-            skipped.append((rel, str(e)))
-            continue
+    for rel, source in sources:
         if skip_as_generated(source, config):
             skipped.append((rel, "generated"))
             continue
@@ -244,3 +295,32 @@ def scan(root: str | Path, config: Config) -> ScanResult:
     else:
         files = [score_module(m, config, _clones([m], config)) for m in modules]
     return ScanResult(root=str(root), files=files, skipped=skipped)
+
+
+def _worktree_sources(
+    root: Path, config: Config, skipped: list[tuple[str, str]]
+) -> Iterator[tuple[str, bytes]]:
+    """(path, content) of the files `discover` picks; unreadable files and
+    symlinks out of the project go to ``skipped``."""
+    wanted, outside = _discover(root, config)
+    skipped.extend((rel, "symlink outside the project") for rel in outside)
+    for rel in wanted:
+        try:
+            yield rel, (root / rel).read_bytes()
+        except OSError as e:
+            skipped.append((rel, str(e)))
+
+
+def _revision_sources(
+    root: Path, rev: str, config: Config, skipped: list[tuple[str, str]]
+) -> Iterator[tuple[str, bytes]]:
+    """(path, content) of the files under ``root`` that `discover` would pick
+    at commit ``rev``, read from git in one batch."""
+    entries, outside = _follow_links(root, gitutil.tree_files(root, rev))
+    skipped.extend((rel, "symlink outside the project") for rel in outside if is_supported(rel))
+    candidates = _blob_candidates(entries, config)
+    blobs = gitutil.read_blobs(root, [entries[rel].oid for rel in candidates])
+    for rel in candidates:
+        source = blobs.get(entries[rel].oid)
+        if source is not None and is_supported(rel, source):
+            yield rel, source

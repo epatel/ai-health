@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import posixpath
 import subprocess
 from dataclasses import dataclass
 from pathlib import Path
@@ -204,6 +205,63 @@ def read_head(root: Path, rev: str | None, path: str, size: int = 128) -> bytes 
     if head:
         return head
     return b"" if proc.returncode == 0 else None  # an empty file, or no such file
+
+
+@dataclass(frozen=True)
+class Blob:
+    oid: str
+    size: int
+    link: bool = False  # a symlink: the blob holds the path it points to
+
+
+_FILE_MODES = {"100644": False, "100755": False, "120000": True}  # not submodules (160000)
+
+
+def tree_files(cwd: Path, rev: str) -> dict[str, Blob]:
+    """Files and symlinks under ``cwd`` at commit ``rev``, relative to ``cwd``."""
+    out = _git(cwd, "ls-tree", "-r", "-l", "-z", "--end-of-options", _rev(rev))
+    files: dict[str, Blob] = {}
+    for entry in _split(out):
+        meta, _, path = entry.partition("\t")
+        mode, _type, oid, size = meta.split()
+        if mode in _FILE_MODES:
+            files[path] = Blob(oid, int(size), _FILE_MODES[mode])
+    return files
+
+
+def link_target(link: str, target: str) -> str | None:
+    """Where a symlink at ``link`` pointing to ``target`` leads, relative to
+    the same root; None if that is outside it (as `within_root` decides on
+    disk)."""
+    if posixpath.isabs(target):
+        return None
+    resolved = posixpath.normpath(posixpath.join(posixpath.dirname(link), target))
+    return None if resolved == ".." or resolved.startswith("../") else resolved
+
+
+def read_blobs(cwd: Path, oids: list[str]) -> dict[str, bytes]:
+    """Contents of blobs by object id, read by one `git cat-file --batch`."""
+    if not oids:
+        return {}
+    out = subprocess.run(
+        [*GIT, "cat-file", "--batch"],
+        cwd=cwd,
+        input="".join(f"{oid}\n" for oid in oids).encode(),
+        capture_output=True,
+        check=False,
+    ).stdout
+    blobs: dict[str, bytes] = {}
+    pos = 0
+    while pos < len(out):
+        end = out.index(b"\n", pos)
+        header = out[pos:end].split()
+        pos = end + 1
+        if len(header) != 3:  # "<oid> missing"
+            continue
+        size = int(header[2])
+        blobs[header[0].decode()] = out[pos : pos + size]
+        pos += size + 1
+    return blobs
 
 
 def _split(out: bytes) -> list[str]:
