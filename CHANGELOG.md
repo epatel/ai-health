@@ -7,7 +7,18 @@ Saved scans record the version (`scan.tool_version`), and `aihealth
 history` notes when it changes, so a score jump can be traced to a
 release here.
 
-## Unreleased
+## 0.8.0 (2026-12-04)
+
+- **A path's score between two revisions** (#6). `aihealth scan PATH
+  --base REV [--head REV]` scores PATH as committed at REV and in the
+  working tree (or at the head revision), both with the current config,
+  and lists the files that moved the score. It exits 1 when the score
+  drops by more than the new `[scan] max_drop` (default 0.1). Unlike
+  `delta`, which judges each changed file, this also catches a drop
+  spread over many files and a deleted healthy file. Files at a revision
+  are picked as on disk (excludes, size limit, shebangs, generated
+  markers, symlinks inside the path), so a clean checkout scores the same
+  at `HEAD`. The MCP tool `scan_project` takes `base` and `head` too.
 
 - **Generated-file markers count only in the leading comments** (#11).
   A marker such as "do not edit" or "@generated" now skips a file only

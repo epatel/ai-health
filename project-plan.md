@@ -207,13 +207,24 @@ force-pushes it as `aihealth.json` to a one-commit `badges` branch; the
 README shows it. `BADGE.md` is the same workflow for other projects; the
 install-pin test covers it and `git checkout vX.Y.Z` lines. 650 tests,
 ruff clean, this repo scans at 10.00.
+
+**2026-12-04.** Released 0.8.0. Contributed PR #13: generated-file
+markers count only in leading comments (#11, `[scan] skip_generated`;
+checked on 175k corpus files, none newly skipped, Flutter's
+`GeneratedPluginRegistrant.java` now a default exclude) and opt-in
+`[duplication] normalize` for renamed copies (#12). And #6:
+`aihealth scan PATH --base REV [--head REV]` (MCP `scan_project` with
+`base`/`head`) scores a path at two revisions with one config, exit 1
+when it drops by more than `[scan] max_drop` (default 0.1); `engine.scan`
+takes a `rev` and reads committed files in one `cat-file --batch`.
+704 tests, ruff clean, this repo scans at 10.00.
 Per-milestone history is in git and `CHANGELOG.md`.
 
 **What exists:** an engine for Python, Dart/Flutter, Swift, Rust,
 Go, Java, Kotlin, TypeScript/TSX, JavaScript/JSX, C, C++, Objective-C(++), shell scripts,
 Makefiles and CMake
 (13 generic smells plus Makefile `missing_phony`). Interfaces: CLI `scan`
-(dir or file) / `delta` / `history` / `serve` / `mcp` / `hook`, an MCP
+(dir or file, or a dir between two revisions) / `delta` / `history` / `serve` / `mcp` / `hook`, an MCP
 server (6 tools), SQLite history with migrations, a dashboard, and
 Claude Code hooks, plus a README badge (`BADGE.md`). Scoring is calibrated on 127 corpora, plus
 distribution checks on Makefiles and CMake files.

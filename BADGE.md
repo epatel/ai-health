@@ -53,7 +53,7 @@ jobs:
         with:
           python-version: "3.12"
       - name: Install aihealth
-        run: python -m pip install "git+https://github.com/epatel/ai-health@v0.7.2"
+        run: python -m pip install "git+https://github.com/epatel/ai-health@v0.8.0"
       - name: Score
         run: aihealth scan . --format badge > "$RUNNER_TEMP/aihealth.json"
       - name: Push to the badges branch
@@ -78,7 +78,7 @@ force-pushes it as `badges`. The branch is always a single commit with no histor
 and it shares nothing with your code. When the score hasn't changed, nothing is
 pushed.
 
-Keep the version pinned (`@v0.7.2`): scores can change between aihealth releases
+Keep the version pinned (`@v0.8.0`): scores can change between aihealth releases
 (see [CHANGELOG.md](CHANGELOG.md)), so update the pin on purpose, not by accident.
 
 ## 2. Add the badge
