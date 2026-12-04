@@ -29,7 +29,9 @@ parsing via tree-sitter, history in SQLite.
 - Version: `src/aihealth/__init__.py` is the only source. Bump the minor version when the
   same code can score differently (a language, thresholds, smell or metric logic), the patch
   otherwise, and add an entry to `CHANGELOG.md`. A release also updates the `@vX.Y.Z` in the
-  install lines of README.md and AGENT-INSTALL.md (a test checks it), then gets a git tag.
+  install lines of README.md and AGENT-INSTALL.md (a test checks it), then gets a git tag
+  and a GitHub release: `.venv/bin/python scripts/release_notes.py X.Y.Z > notes.md` (in a
+  scratch dir), then `gh release create vX.Y.Z --verify-tag --title "aihealth X.Y.Z" --notes-file notes.md`.
 - History: `.venv/bin/aihealth scan PATH --save` then `.venv/bin/aihealth history PATH`
   (DB `PATH/.aihealth/health.db`; schema changes = append to `store/migrations.py`)
 - Dashboard: `.venv/bin/aihealth serve --repo PATH [--db DB] [--port 8765]` (http://127.0.0.1:8765)
