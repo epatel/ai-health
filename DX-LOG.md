@@ -15,7 +15,7 @@ Code health (ai-health): 10.00 (79 files, 15,281 LoC), C1 2026-12-05
 | Debug it | 8.3 I | | `-v`, `config --file` shows which override set a value, unknown keys fail with a clear message |
 | Ship it | 7.0 I | 8.3 T | C1: about 10 manual steps from CLAUDE.md "Version". C2: CHANGELOG section, `scripts/release.py prepare`, test, commit, `release.py publish` (`--dry-run` first). A test catches a missed pin |
 | Keep it healthy | 7.8 I | 8.0 T | ruff, CI on 3.11–3.14 (C1: 3.11–3.13), Dependabot, pip-audit, Scorecard, CodeQL. No lockfile, so a new opentelemetry release broke CI on 2026-12-04. C2: CI tests 3.14 on Linux and macOS (Homebrew's default) |
-| Work together | 7.3 I | | Contributor PRs #5, #13 merged. README "Adding a language", SECURITY.md. No CONTRIBUTING. A contributor's CI waits for the owner's approval |
+| Work together | 7.3 I | 8.0 I | Contributor PRs #5, #13 merged. README "Adding a language", SECURITY.md. C1: no CONTRIBUTING. C2: CONTRIBUTING.md (35 lines) links setup, checks, PR contents, approval. A contributor's CI waits for the owner's approval |
 
 ## Backlog
 
@@ -27,13 +27,18 @@ Priority = Frequency × Pain × Reach ÷ Cost. Each value is 1–3. **Cost** inc
 | DX-2 | To release, I must remember about 10 steps from CLAUDE.md, in order | Ship it | inspected | 2 | 2 | 1 | 2 | 2 | done |
 | DX-3 | `make test` before `make setup` says ".venv/bin/pytest: No such file or directory", not "run make setup" | Check it | tried | 1 | 1 | 2 | 1 | 2 | done |
 | DX-4 | Homebrew's default Python is 3.14, but CI tests only 3.11–3.13, so a 3.14 break shows up only on my machine | Keep it healthy | tried | 1 | 1 | 2 | 1 | 2 | done |
-| DX-5 | As a contributor, I find the PR flow (approval wait, snapshot check, adding a language) spread over README, SECURITY.md and CLAUDE.md | Work together | inspected | 1 | 1 | 2 | 2 | 1 | open |
+| DX-5 | As a contributor, I find the PR flow (approval wait, snapshot check, adding a language) spread over README, SECURITY.md and CLAUDE.md | Work together | inspected | 1 | 1 | 2 | 2 | 1 | done |
 
 Source: `asked`, `tried`, or `inspected`. Status: `open`, `picked`, `done`, or `dropped` (with the reason in History).
 
 ## History
 
 Newest entry first. Write a few lines for each entry.
+
+### 2026-12-05: CONTRIBUTING.md (DX-5)
+- Problem → change: the pull request flow (checks, CHANGELOG line, snapshot comparison, config over flags, CI approval) was spread over README, SECURITY.md, CLAUDE.md and project-plan.md. Added a 35-line CONTRIBUTING.md that links to them instead of copying them. GitHub shows it when a pull request is opened.
+- Before → after: 4 files to piece together → 1 page; every command and link on it checked. Work together 7.3 → 8.0
+- New for developers to know or do: keep CONTRIBUTING.md in step when the checks or the release flow change (it links rather than copies, to keep that small)
 
 ### 2026-12-05: Release script (DX-2)
 - Problem → change: a release was about 10 manual steps from CLAUDE.md (version, 3 docs' pins, tag, push, notes file, `gh release create`). Added `scripts/release.py`: `prepare X.Y.Z` checks the CHANGELOG section, sets the version and the pins; `publish X.Y.Z [--dry-run]` checks main, a clean tree and a new tag, then tags, pushes main and the tag atomically and creates the GitHub release. 7 tests in `tests/test_release.py`.
