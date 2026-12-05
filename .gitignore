@@ -12,3 +12,4 @@ __pycache__/
 
 # Personal Claude settings
 .claude/settings.local.json
+.venv-tools/

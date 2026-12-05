@@ -51,4 +51,5 @@ testpaths = ["tests"]
 line-length = 100
 target-version = "py311"
 # Copied verbatim from ai.memention.net; sha256 tracked in .claude/agent-setup.json.
-extend-exclude = ["cards/standing-defaults.md"]
+# Vendored agent skills: copied from epatel/agent-skills release tags.
+extend-exclude = ["cards/standing-defaults.md", ".claude/skills"]

@@ -2,4 +2,5 @@
 
 [scan]
 # deliberately smelly inputs for the golden tests, not code to judge
-exclude = ["tests/fixtures/*"]
+# vendored agent skills (copied from epatel/agent-skills releases)
+exclude = ["tests/fixtures/*", ".claude/skills/*"]

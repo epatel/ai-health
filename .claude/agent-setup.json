@@ -1,13 +1,24 @@
 {
   "source": "https://ai.memention.net/setup",
-  "version": "2026-11-13",
-  "updated": "2026-11-13",
-  "applied": ["context-cards", "project-plan", "standing-defaults", "hooks-over-prose"],
+  "version": "2026-12-05",
+  "updated": "2026-12-05",
+  "applied": [
+    "context-cards", "project-plan", "standing-defaults", "hooks-over-prose", "code-health",
+    "skill:adt-types", "skill:backward-planning", "skill:clean-modules", "skill:design-system",
+    "skill:double-check", "skill:dx-boost", "skill:focused-refactor", "skill:makefile-actions",
+    "skill:minimal-repro", "skill:project-discovery", "skill:review-agentic-setup",
+    "skill:state-machines", "skill:ste-writing"
+  ],
   "declined": ["known-stack", "feature-first", "two-tier"],
   "copied": {
     "cards/standing-defaults.md": {
       "pattern": "standing-defaults",
-      "sha256": "c881fcdbb289e30e50344d85b93688923e2c230378c5425af2bbfe62459494f4"
+      "sha256": "74a8265d10ffc9dc9c67df5d8bc3a97cfba86551f77837b8af5bbbc22f1fe571"
     }
+  },
+  "skills_release": "v2026.12.05",
+  "tools": {
+    "aihealth": { "pattern": "code-health", "form": "project-venv" },
+    "python": { "pattern": "standing-defaults", "form": "existing", "min": "3.11" }
   }
 }
