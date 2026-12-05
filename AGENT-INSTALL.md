@@ -103,7 +103,7 @@ Notes:
 # From a clone: aihealth stays in the clone's .venv, linked into ~/.local/bin
 git clone https://github.com/epatel/ai-health && cd ai-health
 git checkout v0.8.1      # the current release; skip to follow main
-make setup && make link  # macOS's python3 is 3.9: make setup PYTHON=python3.12
+make setup && make link  # needs Python 3.11+ (macOS: brew install python); or PYTHON=/path/to/python3
 cd -
 
 # Or as a tool (with pipx: pipx install "git+...")

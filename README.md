@@ -25,7 +25,8 @@ healthy ≥ 9, warning 4–9, alert < 4.
 ## Install
 
 Needs Python 3.11+ and git 2.24+. macOS ships Python 3.9: install a newer one first
-(`brew install python`), then run `make setup PYTHON=python3.12`.
+(`brew install python`), and `make setup` uses it. For another interpreter, name it:
+`make setup PYTHON=/path/to/python3`.
 
 ```sh
 git clone https://github.com/epatel/ai-health && cd ai-health
