@@ -22,13 +22,17 @@ setup: $(PY)  ## Create .venv and install aihealth with dev tools (pytest, ruff)
 	$(PY) -m pip install -q --upgrade pip
 	$(PY) -m pip install -q -e '.[dev]'
 
-test:  ## Run the tests
+# Missing dev tools: say what to run instead of "No such file or directory"
+$(VENV)/bin/pytest $(VENV)/bin/ruff:
+	@echo "error: $@ is missing. Run: make setup" >&2; exit 1
+
+test: $(VENV)/bin/pytest  ## Run the tests
 	$(VENV)/bin/pytest -q
 
-lint:  ## Check with ruff
+lint: $(VENV)/bin/ruff  ## Check with ruff
 	$(VENV)/bin/ruff check .
 
-fmt:  ## Format with ruff
+fmt: $(VENV)/bin/ruff  ## Format with ruff
 	$(VENV)/bin/ruff format .
 
 link: setup  ## Put `aihealth` on PATH via $(PREFIX)/bin
