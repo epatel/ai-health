@@ -177,7 +177,7 @@ Status: `todo` / `wip` / `done`.
   grammar pack pinned to the tested minor version, other runtime
   dependencies below their next major, ruff to a minor. CI
   (`.github/workflows/ci.yml`): ruff, tests and the self-scan on Python
-  3.11–3.13 (Linux) and 3.12 (macOS), weekly too. No lockfile: users
+  3.11–3.14 (Linux) and 3.14 (macOS), weekly too. No lockfile: users
   install with pip, so the ranges are what they get.
 - **Generated Dart files** (`*.g.dart`, `*.freezed.dart`, `*.mocks.dart`)
   excluded by default.
