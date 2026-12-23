@@ -11,6 +11,11 @@ Per-file verdict:
   the file gets worse)
 - ``improved``  score rose, or smells were fixed/reduced
 - ``unchanged`` otherwise
+Two things never count as an improvement, since the code didn't get better:
+- a smell hidden by a new `aihealth: disable=` comment: the before version is
+  judged with the same smells off, and the suppression is reported
+- anything in a file with more syntax errors than before: functions the
+  parser lost take their smells with them
 Overall: degraded if any file degraded, else improved if any improved.
 """
 
@@ -20,8 +25,14 @@ from dataclasses import dataclass, field
 from pathlib import Path
 
 from aihealth import gitutil
-from aihealth.config import Config
-from aihealth.engine import is_excluded, score_source, skip_as_generated, too_large
+from aihealth.config import CONFIG_FILE, Config
+from aihealth.engine import (
+    is_excluded,
+    score_source,
+    skip_as_generated,
+    too_large,
+    without_smells,
+)
 from aihealth.gitutil import ChangedFile, Revisions
 from aihealth.lang import is_supported, may_be_script
 from aihealth.scoring import FileScore, suppressions_json
@@ -55,6 +66,20 @@ class FileDelta:
     after: FileScore | None
     changes: list[Change] = field(default_factory=list)
     verdict: str = UNCHANGED
+    # `before` with the newly suppressed smells off: what `after` is judged by
+    baseline: FileScore | None = None
+
+    @property
+    def new_suppressions(self) -> list[str]:
+        """Smells an `aihealth: disable=` comment switches off only now."""
+        return _new_suppressions(self.before, self.after)
+
+    @property
+    def broke_syntax(self) -> bool:
+        """More syntax errors than before: gains may be functions the parser lost."""
+        if self.before is None or self.after is None:
+            return False
+        return self.after.parse_errors > self.before.parse_errors
 
     @property
     def score_before(self) -> float | None:
@@ -70,6 +95,14 @@ class FileDelta:
             return None
         return round(self.after.score - self.before.score, 2)
 
+    @property
+    def judged_delta(self) -> float:
+        """The score change the verdict is based on: `score_delta` without the
+        effect of new suppressions."""
+        if self.baseline is None or self.after is None:
+            return 0.0
+        return round(self.after.score - self.baseline.score, 2)
+
     def of_kind(self, *kinds: str) -> list[Change]:
         return [c for c in self.changes if c.kind in kinds]
 
@@ -83,6 +116,7 @@ class FileDelta:
             "score_after": self.score_after,
             "score_delta": self.score_delta,
             "parse_errors": self.after.parse_errors if self.after else 0,
+            "new_suppressions": self.new_suppressions,
             "unknown_suppressions": suppressions_json(
                 self.after.unknown_suppressions if self.after else []
             ),
@@ -97,6 +131,7 @@ class DeltaResult:
     head: str  # "worktree" | "index" | rev
     files: list[FileDelta]
     skipped: list[tuple[str, str]] = field(default_factory=list)
+    config_changed: bool = False  # `.aihealth.toml` is part of the change
 
     @property
     def verdict(self) -> str:
@@ -113,9 +148,16 @@ class DeltaResult:
             "base": self.base,
             "head": self.head,
             "verdict": self.verdict,
+            "config_changed": self.config_changed,
             "files": [f.to_dict() for f in self.files],
             "skipped": [{"path": p, "reason": r} for p, r in self.skipped],
         }
+
+
+def _new_suppressions(before: FileScore | None, after: FileScore | None) -> list[str]:
+    if after is None:
+        return []
+    return sorted(after.disabled - (before.disabled if before else set()))
 
 
 def _key(f: Finding) -> tuple:
@@ -150,14 +192,30 @@ def file_verdict(fd: FileDelta, tolerance: float) -> str:
     good = fd.of_kind("fixed", "improved")
     if fd.before is None:  # added file: judged on its own findings
         return DEGRADED if bad else UNCHANGED
-    delta = fd.score_delta or 0.0
+    delta = fd.judged_delta
     if delta < -tolerance - EPS:
         return DEGRADED
-    if bad and delta <= EPS:
+    gained = delta > EPS and not fd.broke_syntax
+    if bad and not gained:
         return DEGRADED
-    if delta > EPS or good:
-        return IMPROVED
-    return UNCHANGED
+    return IMPROVED if gained or good else UNCHANGED
+
+
+def _baseline(
+    before: FileScore | None, after: FileScore | None, config: Config
+) -> FileScore | None:
+    """``before`` with the smells off that ``after`` newly suppresses, so
+    hiding one doesn't pass as fixing it."""
+    hidden = set(_new_suppressions(before, after))
+    return without_smells(before, hidden, config) if before and hidden else before
+
+
+def _counted_changes(fd: FileDelta) -> list[Change]:
+    """The changes since the baseline; no gains when the syntax got worse."""
+    changes = compare(fd.baseline, fd.after)
+    if fd.broke_syntax:
+        return [c for c in changes if c.kind in ("new", "worsened")]
+    return changes
 
 
 def delta_for_contents(
@@ -176,7 +234,8 @@ def delta_for_contents(
     sb = score_source(before, before_path, config) if before is not None else None
     sa = score_source(after, path, config) if after is not None else None
     status = change.status if sb is not None else "added"
-    fd = FileDelta(path, old_path, status, sb, sa, compare(sb, sa))
+    fd = FileDelta(path, old_path, status, sb, sa, baseline=_baseline(sb, sa, config))
+    fd.changes = _counted_changes(fd)
     fd.verdict = file_verdict(fd, config.section("delta")["tolerance"])
     return fd
 
@@ -254,6 +313,7 @@ def run_delta(
     revs = _resolve_revisions(root, revs or Revisions())
     rel_paths = [_rel(root, p) for p in paths] if paths else None
     result = DeltaResult(str(root), revs.base, revs.head_label, [])
+    result.config_changed = bool(gitutil.changed_files(root, revs, [CONFIG_FILE]))
     for ch in gitutil.changed_files(root, revs, rel_paths):
         reason = _skip_reason(ch, config)
         outcome = _file_delta(root, ch, revs, config) if reason is None else reason

@@ -173,6 +173,7 @@ class Detector:
         self.config = config
         self.findings: list[Finding] = []
         self.file_loc = max(module.loc, 1)
+        self.disabled = disabled_smells(module, adapter)
 
     def detect(
         self, metrics: list[FunctionMetrics], clones: list[Clone] | None = None
@@ -186,8 +187,7 @@ class Detector:
         self.file()
         if clones:
             self.duplication(clones, {f.qualname: f.loc for f in funcs})
-        disabled = disabled_smells(self.module, self.adapter)
-        return [f for f in self.findings if f.smell not in disabled]
+        return [f for f in self.findings if f.smell not in self.disabled]
 
     def add(self, hit: _Hit) -> None:
         weight = self.config.weight(hit.smell)

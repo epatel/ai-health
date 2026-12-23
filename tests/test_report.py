@@ -101,6 +101,27 @@ def test_unknown_suppressions_in_delta_and_scan(tmp_path):
     assert "`t.py:1` `large_methd`" in render_scan(scanned, "markdown")
 
 
+def test_delta_says_which_gains_do_not_count():
+    suppressed = "# aihealth: disable=deep_nesting\n" + NESTED_ONLY
+    broken = NESTED_ONLY.replace("(a, b, c, d)", "(a, b, c, d")
+    result = _delta(("s.py", NESTED_ONLY, suppressed), ("b.py", NESTED_ONLY, broken))
+    result.config_changed = True
+    md = render_delta(result, "markdown")
+    assert "**UNCHANGED**" in md and "### Improvements" not in md
+    assert "Newly suppressed in `s.py`: `deep_nesting` (not counted as fixed)" in md
+    assert "More syntax errors than before in `b.py`" in md
+    assert ".aihealth.toml changed too" in md
+    text = render_delta(result, "text")
+    assert "newly suppressed: deep_nesting" in text
+    assert "more syntax errors than before" in text and ".aihealth.toml changed too" in text
+
+
+def test_config_change_alone_is_noted():
+    result = DeltaResult("/repo", "HEAD", "worktree", [], config_changed=True)
+    assert ".aihealth.toml changed too" in render_delta(result, "markdown")
+    assert ".aihealth.toml changed too" in render_delta(result, "text")
+
+
 def test_delta_json_matches_to_dict():
     result = _delta(("a.py", CLEAN, SMELLY))
     assert json.loads(render_delta(result, "json")) == result.to_dict()

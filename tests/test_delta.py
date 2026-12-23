@@ -328,3 +328,65 @@ def test_delta_never_reads_a_symlink_out_of_the_project(repo, tmp_path_factory):
     assert "secret_name" not in json.dumps(result.to_dict())
     assert gitutil.read_file(repo, gitutil.WORKTREE, "new.py") is None
     assert gitutil.read_head(repo, gitutil.WORKTREE, "new.py") is None
+
+
+# --- gains that are no improvement ----------------------------------------------------
+
+SUPPRESS = "# aihealth: disable=deep_nesting -- reason\n"
+
+
+def _delta(before: str | None, after: str):
+    return delta_for_contents("a.py", before and before.encode(), after.encode(), Config())
+
+
+def test_new_suppression_is_reported_and_no_fix():
+    fd = _delta(NESTED, SUPPRESS + NESTED)
+    assert fd.verdict == "unchanged" and fd.changes == []
+    assert fd.new_suppressions == ["deep_nesting"]
+    assert fd.score_delta > 0  # the scores shown are the real ones
+    assert fd.to_dict()["new_suppressions"] == ["deep_nesting"]
+
+
+def test_new_suppression_leaves_other_smells_judged():
+    many_args = NESTED.replace("def f(x):", "def f(x, a, b, c, d):")
+    fd = _delta(NESTED, SUPPRESS + many_args)
+    assert fd.verdict == "degraded"
+    assert [(c.kind, c.finding.smell) for c in fd.changes] == [("new", "excess_arguments")]
+    # a real fix next to a new suppression still counts
+    fixed = _delta(many_args, SUPPRESS + NESTED)
+    assert fixed.verdict == "improved"
+    assert [(c.kind, c.finding.smell) for c in fixed.changes] == [("fixed", "excess_arguments")]
+
+
+def test_suppression_in_new_file_is_reported_and_existing_one_is_not():
+    assert _delta(None, SUPPRESS + NESTED).new_suppressions == ["deep_nesting"]
+    assert _delta(SUPPRESS + NESTED, SUPPRESS + NESTED + CLEAN).new_suppressions == []
+
+
+def test_broken_syntax_is_no_improvement():
+    fd = _delta(NESTED, NESTED.replace("def f(x):", "def f(x:"))
+    assert fd.score_delta > 0 and fd.broke_syntax
+    assert fd.verdict == "unchanged" and fd.changes == []
+
+
+def test_broken_syntax_does_not_excuse_new_smells():
+    # f's smell is lost with its syntax; g's new one must not pass as a net gain
+    many_args = "def g(a, b, c, d, e):\n    return a\n"
+    broken = many_args + "\n\n" + NESTED.replace("def f(x):", "def f(x:")
+    fd = _delta(NESTED, broken)
+    assert fd.score_delta > 0 and fd.broke_syntax
+    assert fd.verdict == "degraded" and {c.kind for c in fd.changes} == {"new"}
+
+
+def test_repairing_syntax_can_improve():
+    broken = NESTED + "\n\ndef g(x:\n    return x\n"
+    fd = _delta(broken, CLEAN)
+    assert not fd.broke_syntax and fd.verdict == "improved"
+
+
+def test_config_change_is_reported(repo):
+    (repo / "app.py").write_text(NESTED)
+    assert not run_delta(repo, Config()).config_changed
+    (repo / ".aihealth.toml").write_text("[weights]\ndeep_nesting = 0\n")
+    # also when the delta is limited to other paths
+    assert run_delta(repo, Config(), paths=[str(repo / "app.py")]).config_changed

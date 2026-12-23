@@ -88,6 +88,7 @@ class FileScore:
     functions: list[FunctionMetrics] = field(default_factory=list)
     parse_errors: int = 0
     unknown_suppressions: list[Suppression] = field(default_factory=list)
+    disabled: set[str] = field(default_factory=set)  # smells off by `aihealth: disable=`
 
     @property
     def band(self) -> str:

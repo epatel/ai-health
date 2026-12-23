@@ -9,8 +9,11 @@ return Stop `additionalContext`, which continues the turn once so Claude can
 fix the regressions (or say why they are intended). Never fires when
 `stop_hook_active` is set, so it cannot loop.
 
-Both read the hook JSON from stdin and fail open: any problem (not a git
-repo, unsupported file, internal error) means no output and exit 0.
+A broken `.aihealth.toml` is reported instead (by `stop` only when there are
+uncommitted changes): otherwise a typo would switch both hooks off unseen.
+
+Both read the hook JSON from stdin and fail open: any other problem (not a
+git repo, unsupported file, internal error) means no output and exit 0.
 """
 
 from __future__ import annotations
@@ -21,7 +24,7 @@ from pathlib import Path
 from typing import Any, TypedDict
 
 from aihealth import gitutil
-from aihealth.config import load_config
+from aihealth.config import ConfigError, load_config
 from aihealth.delta import DEGRADED, run_delta
 from aihealth.lang import is_supported_file
 from aihealth.report import ReportOptions, render_delta
@@ -57,6 +60,13 @@ def _degraded_markdown(cwd: Path, paths: list[str] | None, max_findings: int) ->
     return render_delta(result, "markdown", ReportOptions(max_findings=max_findings))
 
 
+def _config_problem(error: ConfigError) -> str:
+    return (
+        f"aihealth: code health was not checked, because `.aihealth.toml` is invalid: {error}. "
+        "Fix it if you changed it this session, otherwise tell the user."
+    )
+
+
 def _context(event: str, text: str) -> dict:
     return {"hookSpecificOutput": {"hookEventName": event, "additionalContext": text}}
 
@@ -66,7 +76,10 @@ def post_edit(payload: HookPayload) -> dict | None:
     path = (payload.get("tool_input") or {}).get("file_path")
     if not path or not is_supported_file(path):
         return None
-    report = _degraded_markdown(_cwd(payload), [path], POST_EDIT_MAX_FINDINGS)
+    try:
+        report = _degraded_markdown(_cwd(payload), [path], POST_EDIT_MAX_FINDINGS)
+    except ConfigError as e:
+        report = _config_problem(e)
     return _context("PostToolUse", report) if report else None
 
 
@@ -74,7 +87,11 @@ def stop(payload: HookPayload) -> dict | None:
     """Regressions across all uncommitted changes, or None. Never re-fires."""
     if payload.get("stop_hook_active"):
         return None
-    report = _degraded_markdown(_cwd(payload), None, STOP_MAX_FINDINGS)
+    cwd = _cwd(payload)
+    try:
+        report = _degraded_markdown(cwd, None, STOP_MAX_FINDINGS)
+    except ConfigError as e:
+        return _context("Stop", _config_problem(e)) if gitutil.is_dirty(cwd) else None
     return _context("Stop", f"{STOP_PREAMBLE}\n\n{report}") if report else None
 
 

@@ -115,3 +115,21 @@ def test_post_edit_skips_files_over_max_file_kb(repo):
     (repo / ".aihealth.toml").write_text("[scan]\nmax_file_kb = 1\n")
     (repo / "a.py").write_text(NESTED + "# padding\n" * 120)
     assert hooks.run("post-edit", edit_payload(repo, "a.py")) == ""
+
+
+@pytest.mark.parametrize("toml", [b"[scan]\nexclud = []\n", b"[scan\n", b"\xff\xfe"])
+def test_hooks_report_an_invalid_config(repo, toml):
+    (repo / ".aihealth.toml").write_bytes(toml)
+    text = context(hooks.run("post-edit", edit_payload(repo, "a.py")), "PostToolUse")
+    assert "not checked" in text and ".aihealth.toml" in text
+    payload = {"cwd": str(repo), "stop_hook_active": False}
+    assert "not checked" in context(hooks.run("stop", json.dumps(payload)), "Stop")
+    payload["stop_hook_active"] = True
+    assert hooks.run("stop", json.dumps(payload)) == ""
+
+
+def test_stop_ignores_an_invalid_config_when_nothing_changed(repo):
+    (repo / ".aihealth.toml").write_text("[scan]\nexclud = []\n")
+    git(repo, "add", ".")
+    git(repo, "commit", "-q", "-m", "bad config")
+    assert hooks.run("stop", json.dumps({"cwd": str(repo)})) == ""

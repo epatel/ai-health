@@ -8,7 +8,7 @@ from __future__ import annotations
 import os
 import subprocess
 from collections.abc import Iterable, Iterator
-from dataclasses import dataclass
+from dataclasses import dataclass, replace
 from pathlib import Path
 
 from aihealth import gitutil
@@ -27,17 +27,30 @@ def score_module(module: Module, config: Config, clones=None) -> FileScore:
     config = config.for_path(module.path)
     adapter = adapter_for(module.path, config, module.source)
     metrics = [function_metrics(fn, adapter) for fn in module.all_functions()]
-    findings = Detector(module, adapter, config).detect(metrics, clones)
+    detector = Detector(module, adapter, config)
+    findings = detector.detect(metrics, clones)
     return FileScore(
         path=module.path,
         language=module.language,
         loc=module.loc,
-        score=file_score(findings, module.loc, ScoreParams(**config.section("score"))),
+        score=file_score(findings, module.loc, score_params(config)),
         findings=findings,
         functions=metrics,
         parse_errors=module.error_count,
         unknown_suppressions=unknown_suppressions(module, adapter),
+        disabled=detector.disabled,
     )
+
+
+def score_params(config: Config) -> ScoreParams:
+    return ScoreParams(**config.section("score"))
+
+
+def without_smells(fs: FileScore, smells: set[str], config: Config) -> FileScore:
+    """The file as if an `aihealth: disable=` comment named ``smells`` too."""
+    findings = [f for f in fs.findings if f.smell not in smells]
+    score = file_score(findings, fs.loc, score_params(config.for_path(fs.path)))
+    return replace(fs, findings=findings, score=score, disabled=fs.disabled | smells)
 
 
 def parse(source: bytes, path: str, config: Config) -> Module | None:

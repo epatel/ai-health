@@ -147,6 +147,7 @@ What the hooks do (in every variant):
   otherwise.
 - **stop**: before the agent finishes, gives it one more turn if the uncommitted changes
   make health worse. It never fires twice in a row.
+- Both say so when `.aihealth.toml` is invalid, since nothing is checked until it is fixed.
 
 ## Try it
 

@@ -7,6 +7,20 @@ Saved scans record the version (`scan.tool_version`), and `aihealth
 history` notes when it changes, so a score jump can be traced to a
 release here.
 
+## Unreleased
+
+- **`delta` no longer counts a hidden smell as fixed.** Adding an
+  `aihealth: disable=` comment used to give IMPROVED. The smell is now left
+  out on both sides and the suppression is reported (JSON:
+  `new_suppressions`); it does not fail the check.
+- **Broken syntax is no improvement.** In a file with more syntax errors
+  than before, lost functions no longer pass as fixed smells, or as a net
+  gain that excuses new ones.
+- `delta` says when `.aihealth.toml` is part of the change (JSON:
+  `config_changed`).
+- **The Claude Code hooks report an invalid `.aihealth.toml`** instead of
+  silently checking nothing.
+
 ## 0.8.1 (2026-12-04)
 
 - **The dashboard works again on a fresh install.** opentelemetry-api

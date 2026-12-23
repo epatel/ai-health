@@ -335,6 +335,7 @@ def delta_text(result: DeltaResult, opts: ReportOptions) -> str:
         out.append(_nothing_scored(result).lower().rstrip("."))
     for fd in result.files:
         out += _file_delta_text(fd, opts.verbose)
+    out += [f"! {CONFIG_CHANGED}"] if result.config_changed else []
     out += [f"  not scored: {path} ({reason})" for path, reason in result.skipped]
     return "\n".join(out)
 
@@ -355,7 +356,7 @@ def _skipped_note(result: DeltaResult) -> list[str]:
 def _file_delta_text(fd: FileDelta, verbose: bool) -> list[str]:
     rename = f" (from {fd.old_path})" if fd.status == "renamed" else ""
     out = ["", f"  {fd.verdict:9} {fd.path}{rename}  {_score_label(fd)}"]
-    out += ["            " + line for line in _after_notes(fd.after)]
+    out += ["            " + line for line in _caveats_text(fd) + _after_notes(fd.after)]
     shown = fd.changes if verbose else fd.of_kind("new", "worsened")
     for ch in shown:
         out += _change_text(ch)
@@ -363,6 +364,39 @@ def _file_delta_text(fd: FileDelta, verbose: bool) -> list[str]:
     if hidden:
         out.append(f"    ({hidden} improvement(s), -v to list)")
     return out
+
+
+CONFIG_CHANGED = (
+    ".aihealth.toml changed too: both sides are scored with the same config, "
+    "so a loosened setting does not show here"
+)
+
+
+def _caveats_text(fd: FileDelta) -> list[str]:
+    """Why a higher score isn't counted as an improvement."""
+    out = []
+    if fd.new_suppressions:
+        names = ", ".join(fd.new_suppressions)
+        out.append(f"! newly suppressed: {names} (not counted as fixed)")
+    if fd.broke_syntax:
+        out.append("! more syntax errors than before: improvements not counted")
+    return out
+
+
+def _caveats_markdown(result: DeltaResult) -> list[str]:
+    out = []
+    for fd in result.files:
+        if fd.new_suppressions:
+            names = ", ".join(code(s) for s in fd.new_suppressions)
+            out += ["", f"⚠ Newly suppressed in {code(fd.path)}: {names} (not counted as fixed)."]
+    broken = ", ".join(code(fd.path) for fd in result.files if fd.broke_syntax)
+    if broken:
+        out += ["", f"⚠ More syntax errors than before in {broken}: improvements not counted."]
+    return out
+
+
+def _config_note(result: DeltaResult) -> list[str]:
+    return ["", f"⚠ {CONFIG_CHANGED}."] if result.config_changed else []
 
 
 def _after_notes(after: FileScore | None) -> list[str]:
@@ -399,10 +433,13 @@ _VERDICT_LINE = {
 def delta_markdown(result: DeltaResult, opts: ReportOptions) -> str:
     out = [f"## Code health delta ({_compared(result)})", "", _VERDICT_LINE[result.verdict]]
     if not result.files:
-        return "\n".join([*out, "", _nothing_scored(result), *_skipped_note(result)])
+        notes = _skipped_note(result) + _config_note(result)
+        return "\n".join([*out, "", _nothing_scored(result), *notes])
     out += ["", "| File | Before | After | Δ | Verdict |", "|---|---:|---:|---:|---|"]
     out += [_delta_row(fd) for fd in result.files]
     out += _partial_parse_note(result)
+    out += _caveats_markdown(result)
+    out += _config_note(result)
     out += _unknown_markdown(_all_unknown([fd.after for fd in result.files if fd.after]))
     out += _skipped_note(result)
     out += _regressions_section(result, opts.max_findings)

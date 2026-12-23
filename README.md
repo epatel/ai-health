@@ -147,7 +147,9 @@ aihealth isn't installed there; for a global install see [AGENT-INSTALL.md](AGEN
 - **stop**: when Claude is about to finish, checks all uncommitted changes. If health degraded,
   Claude gets one more turn to fix them (or to say why they are intended). It never fires twice
   in a row, so it cannot loop.
-- Both fail open: outside a git repo, for other languages, or on any error they do nothing.
+- Both report an invalid `.aihealth.toml`, since nothing is checked until it is fixed.
+- Otherwise both fail open: outside a git repo, for other languages, or on any other error
+  they do nothing.
 
 ## Swift
 
@@ -481,6 +483,11 @@ boundaries) with a comment (strings and docstrings don't count):
 Names are the `[weights]` keys, separated by commas; a reason goes after ` -- `. A name
 that is no smell (a typo, or a reason without ` -- `) switches nothing off, so `scan`,
 `delta` and the MCP tools report it, in JSON as `unknown_suppressions`.
+
+`delta` also lists suppressions the change adds (`new_suppressions`). They don't fail it,
+but a smell hidden that way doesn't count as fixed. Nor does any gain in a file with more
+syntax errors than before. When `.aihealth.toml` itself changed, `delta` says so, since both
+sides are scored with the same config.
 
 ## Adding a language
 

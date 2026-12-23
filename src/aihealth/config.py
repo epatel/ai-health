@@ -348,7 +348,7 @@ def load_config(repo: str | Path | None = None, path: str | Path | None = None) 
         return cfg
     try:
         overrides = tomllib.loads(file.read_text())
-    except tomllib.TOMLDecodeError as e:
+    except (tomllib.TOMLDecodeError, UnicodeDecodeError) as e:
         raise ConfigError(f"{file}: {e}") from e
     cfg.rules = _parse_rules(overrides.pop("overrides", []))
     _merge(cfg.data, overrides)

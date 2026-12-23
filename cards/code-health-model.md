@@ -833,7 +833,7 @@ under the new path, so findings still pair across a git rename.
 - **fixed**: present before, absent after.
 - Per-file verdict (implemented in M5, refined from the plan):
   - `degraded` if the score dropped by more than `delta.tolerance`
-    (default 0.0), **or** there are new/worsened smells *without a net score
+    (default 0.1), **or** there are new/worsened smells *without a net score
     gain*. Trading one smell for another is allowed only if the file gets
     healthier overall.
   - Added files are judged on their own findings: any smell means
@@ -841,6 +841,19 @@ under the new path, so findings still pair across a git rename.
   - `improved` if the score rose or anything was fixed or reduced, and
     `unchanged` otherwise.
   - Deleted files are ignored, since removing code never degrades health.
+- **Gains that don't count** (the code didn't get better, 2026-12-23):
+  - A smell hidden by a new `aihealth: disable=` comment. The before side is
+    judged with the same smells off (`FileDelta.baseline`), so nothing shows
+    as fixed. Reported as `new_suppressions`, not failed: legitimate
+    suppressions exist. The displayed scores stay the real ones, so Δ can be
+    positive on an unchanged file.
+  - Anything in a file with more syntax errors than before
+    (`broke_syntax`): the parser lost functions together with their smells.
+    Fixed/improved changes are dropped and a net gain excuses nothing. Not
+    a degradation by itself, because grammar gaps look the same. Languages
+    with `reports_parse_errors = False` are not covered.
+  - A changed `.aihealth.toml` is only noted (`config_changed`): both sides
+    use the current config.
 - Overall: degraded if any file degraded (exit 1), else improved if any
   file improved.
 - Duplication in delta mode is checked within each file only. Cross-file
