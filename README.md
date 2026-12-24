@@ -13,7 +13,8 @@ Code health estimates (1–10, CodeScene-style) for **Python**, **Dart/Flutter**
 built as feedback for AI coding agents.
 
 - **delta**: did this change make the code healthier or worse? Verdict, score before → after,
-  new/worsened smells with `path:line` and fix hints. Exit code 1 when health degraded.
+  new/worsened smells with `path:line` and fix hints. Exit code 1 when health degraded
+  (small regressions are listed but don't fail: `[delta] min_regression`).
 - **scan**: overview of a codebase. Project score, worst files, top refactoring targets.
 - **MCP server**: the same, as tools an agent calls itself.
 

@@ -422,6 +422,11 @@ def _change_text(ch: Change) -> list[str]:
     return out
 
 
+SMALL_REGRESSIONS = (
+    "**UNCHANGED**: only small regressions, below `[delta] min_regression`. "
+    "Fix them if it is cheap."
+)
+
 _VERDICT_LINE = {
     "degraded": "**DEGRADED**: this change makes the code harder to maintain. "
     "Fix the issues below before finishing.",
@@ -430,8 +435,17 @@ _VERDICT_LINE = {
 }
 
 
+def _verdict_line(result: DeltaResult) -> str:
+    small = any(fd.of_kind("new", "worsened") for fd in result.files)
+    return (
+        SMALL_REGRESSIONS
+        if result.verdict == "unchanged" and small
+        else (_VERDICT_LINE[result.verdict])
+    )
+
+
 def delta_markdown(result: DeltaResult, opts: ReportOptions) -> str:
-    out = [f"## Code health delta ({_compared(result)})", "", _VERDICT_LINE[result.verdict]]
+    out = [f"## Code health delta ({_compared(result)})", "", _verdict_line(result)]
     if not result.files:
         notes = _skipped_note(result) + _config_note(result)
         return "\n".join([*out, "", _nothing_scored(result), *notes])
@@ -442,19 +456,22 @@ def delta_markdown(result: DeltaResult, opts: ReportOptions) -> str:
     out += _config_note(result)
     out += _unknown_markdown(_all_unknown([fd.after for fd in result.files if fd.after]))
     out += _skipped_note(result)
-    out += _regressions_section(result, opts.max_findings)
+    failing = [fd for fd in result.files if fd.verdict == "degraded"]
+    small = [fd for fd in result.files if fd.verdict != "degraded"]
+    out += _regressions_section("Fix before finishing", failing, opts.max_findings)
+    out += _regressions_section("Small regressions (not failing)", small, opts.max_findings)
     out += _improvements_section(result, opts.max_findings)
     return "\n".join(out)
 
 
-def _regressions_section(result: DeltaResult, limit: int) -> list[str]:
-    bad = [ch for fd in result.files for ch in fd.of_kind("new", "worsened")]
+def _regressions_section(title: str, files: list[FileDelta], limit: int) -> list[str]:
+    bad = [ch for fd in files for ch in fd.of_kind("new", "worsened")]
     if not bad:
         return []
     bad.sort(key=lambda ch: (ch.kind != "new", -ch.finding.penalty))
     groups = _group_by_symbol([ch.finding for ch in bad])
     shown = groups[:limit]
-    out = ["", "### Fix before finishing", ""]
+    out = ["", f"### {title}", ""]
     out += _numbered(shown, _change_label(bad))
     return out + _more(len(groups), len(shown), "places with regressions (use --max-findings)")
 

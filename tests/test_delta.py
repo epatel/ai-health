@@ -66,20 +66,62 @@ def test_worsened_and_improved_severity():
     assert [c.kind for c in back] == ["improved"]
 
 
-def test_default_tolerance_never_excuses_new_smells():
+def _strict() -> Config:
     cfg = Config()
-    assert cfg.section("delta")["tolerance"] == 0.1
-    tiny = NESTED.replace("def f(x):", "def f(x, a, b, c, d):")  # new smell, small drop
-    fd = delta_for_contents("a.py", NESTED.encode(), tiny.encode(), cfg)
-    assert fd.of_kind("new") and fd.verdict == "degraded"
+    cfg.data["delta"]["min_regression"] = 0
+    return cfg
 
 
-def test_trading_smells_without_net_gain_is_degraded():
-    # fix nesting but add a 6-arg signature: still a new smell, and if the
-    # score doesn't rise the verdict is degraded
-    many_args = "def f(a, b, c, d, e, g):\n    return a\n"
-    fd = delta_for_contents("a.py", CLEAN.encode(), many_args.encode(), Config())
+FIVE_ARGS = "def f(a, b, c, d, e):\n    return a\n"  # one mild smell
+
+
+def test_small_regression_is_listed_but_does_not_fail():
+    fd = delta_for_contents("a.py", CLEAN.encode(), FIVE_ARGS.encode(), Config())
+    assert [c.finding.smell for c in fd.of_kind("new")] == ["excess_arguments"]
+    assert 0 < fd.regression < 1 and fd.verdict == "unchanged"
+    new_file = delta_for_contents("a.py", None, FIVE_ARGS.encode(), Config())
+    assert new_file.verdict == "unchanged" and new_file.of_kind("new")
+
+
+def test_min_regression_zero_fails_on_any_new_smell():
+    fd = delta_for_contents("a.py", CLEAN.encode(), FIVE_ARGS.encode(), _strict())
     assert fd.verdict == "degraded"
+
+
+def test_small_regressions_add_up():
+    three = "\n\n".join(FIVE_ARGS.replace("def f", f"def {n}") for n in "fgh")
+    fd = delta_for_contents("a.py", CLEAN.encode(), three.encode(), Config())
+    assert fd.regression >= 1 and fd.verdict == "degraded"
+
+
+def test_regression_counts_even_when_the_score_hardly_moves():
+    # a big file dampens the score, not the regression
+    filler = "\n\n".join(f"def g{i}(x):\n    y = x\n    return y + {i}" for i in range(2000))
+    many = NESTED + "\n\n" + NESTED.replace("def f", "def h")
+    before, after = f"{filler}\n", f"{filler}\n\n\n{many}"
+    fd = delta_for_contents("a.py", before.encode(), after.encode(), Config())
+    assert fd.score_delta > -0.25 and fd.verdict == "degraded"
+
+
+def test_renaming_a_smelly_function_is_unchanged():
+    renamed = NESTED.replace("def f", "def renamed")
+    fd = delta_for_contents("a.py", NESTED.encode(), renamed.encode(), Config())
+    assert {c.kind for c in fd.changes} == {"new", "fixed"}
+    assert fd.regression == 0 and fd.verdict == "unchanged"
+
+
+def test_fix_that_outweighs_a_new_smell_is_improved():
+    fd = delta_for_contents("a.py", NESTED.encode(), FIVE_ARGS.encode(), Config())
+    assert fd.of_kind("new") and fd.regression < 0 and fd.verdict == "improved"
+
+
+def test_worsened_smell_counts_only_what_it_added():
+    deeper = NESTED.replace("y -= 1", "if y > 2:\n                        y -= 1")
+    fd = delta_for_contents("a.py", NESTED.encode(), deeper.encode(), Config())
+    (change,) = fd.changes
+    assert 0 < change.regression < change.finding.penalty
+    back = compare(fd.after, fd.before)[0]
+    assert back.kind == "improved" and back.regression < 0
 
 
 def test_new_file_judged_on_own_findings():
@@ -348,7 +390,7 @@ def test_new_suppression_is_reported_and_no_fix():
 
 
 def test_new_suppression_leaves_other_smells_judged():
-    many_args = NESTED.replace("def f(x):", "def f(x, a, b, c, d):")
+    many_args = NESTED.replace("def f(x):", "def f(x, a, b, c, d, e, g, h, i):")
     fd = _delta(NESTED, SUPPRESS + many_args)
     assert fd.verdict == "degraded"
     assert [(c.kind, c.finding.smell) for c in fd.changes] == [("new", "excess_arguments")]
@@ -370,11 +412,11 @@ def test_broken_syntax_is_no_improvement():
 
 
 def test_broken_syntax_does_not_excuse_new_smells():
-    # f's smell is lost with its syntax; g's new one must not pass as a net gain
-    many_args = "def g(a, b, c, d, e):\n    return a\n"
+    # f's smell is lost with its syntax; counted as fixed it would offset g's new one
+    many_args = "def g(a, b, c, d, e, h, i, j, k, m, n, p, q):\n    return a\n"
     broken = many_args + "\n\n" + NESTED.replace("def f(x):", "def f(x:")
     fd = _delta(NESTED, broken)
-    assert fd.score_delta > 0 and fd.broke_syntax
+    assert fd.broke_syntax and 1 <= fd.regression < 2
     assert fd.verdict == "degraded" and {c.kind for c in fd.changes} == {"new"}
 
 

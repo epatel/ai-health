@@ -159,7 +159,7 @@ DEFAULTS: dict[str, Any] = {
     "duplication": {"min_tokens": 50, "min_lines": 6, "cross_file": True, "normalize": False},
     # score drops up to this are ignored when no smell is new/worse: when a file
     # shrinks, its remaining smelly functions cover a bigger share of it
-    "delta": {"tolerance": 0.1},
+    "delta": {"min_regression": 1.0, "tolerance": 0.25},
     "dart": {"test_closure_calls": None},  # None = built-in list
     "swift": {"test_closure_calls": None},
     # `#[cfg(test)]` modules: left out of scores by default (code-health-model)
@@ -231,6 +231,9 @@ KEY_DOCS: dict[str, str] = {
     "names compare as placeholders, like literals. Makefiles keep their words.",
     "duplication.cross_file": "Also find clones across files in a scan "
     "(delta compares within each file).",
+    "delta.min_regression": "A changed file is degraded when its new and worse smells, minus "
+    "the fixed ones, add at least this penalty (1 = about one new smell of weight 1); less is "
+    "listed as a small regression. 0 fails on any that isn't outweighed.",
     "delta.tolerance": "Score drops up to this are ignored when no smell is new or worse.",
     "dart.test_closure_calls": "Calls whose closure arguments are scored as units "
     "of their own (test closures).",

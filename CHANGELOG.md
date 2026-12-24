@@ -9,6 +9,17 @@ release here.
 
 ## Unreleased
 
+- **`delta` fails on regressions that matter, not on every one.** A file is
+  degraded when its new and worse smells, minus the fixed ones, add a
+  penalty of at least `[delta] min_regression` (default 1.0, about one new
+  smell of weight 1). Smaller ones are listed without failing, for new
+  files too, and a renamed function is no regression. On 902 real commits
+  the check now fails 28 % instead of 44 %; on 88 labelled ones it keeps
+  41 of 44 useful failures and drops over half of the false alarms.
+  `min_regression = 0` fails on any regression that isn't outweighed, as
+  before. The default `[delta] tolerance` is now 0.25 (was 0.1). JSON:
+  `regression` per file.
+
 - **`delta` no longer counts a hidden smell as fixed.** Adding an
   `aihealth: disable=` comment used to give IMPROVED. The smell is now left
   out on both sides and the suppression is reported (JSON:

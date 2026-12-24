@@ -89,10 +89,11 @@ Status: `todo` / `wip` / `done`.
   has no usable Python-side parser otherwise. See `cards/parser-choice.md`.
 - **Scoring model:** smell-based penalties, 1–10, LoC-weighted aggregation,
   bands Healthy ≥ 9, Warning 4–9, Alert < 4. See `cards/code-health-model.md`.
-- **Delta gate default:** fail when a touched file's score drops (beyond
-  `delta.tolerance`, default 0.1, which absorbs share artefacts), or it
-  gains/worsens a smell without a net score gain. New files fail if they
-  have any smell.
+- **Delta gate default:** fail when a touched file's new and worse
+  smells, minus the fixed ones, add a penalty of at least
+  `delta.min_regression` (1.0), new files too. Smaller regressions are listed
+  only. With no smell new or worse, a score drop over `delta.tolerance`
+  (0.25) fails. Calibrated on 88 labelled commits (scoring card).
 - **Storage:** SQLite per analysed repo at `<repo>/.aihealth/health.db`
   (self-gitignored, `--db` to override), dependency-free migration runner
   (standing default). Settled in M8, no central DB.
@@ -225,6 +226,13 @@ v0.2.0 now has a GitHub release; new ones come from
 `scripts/release_notes.py` (CLAUDE.md, Version). No open issues or pull
 requests. 705 tests, ruff clean, this repo scans at 10.00.
 Per-milestone history is in git and `CHANGELOG.md`.
+
+**2026-12-23.** Reassessment; unreleased, planned as 0.9.0 (verdicts
+differ): new suppressions and broken syntax no longer count as
+improvements, the hooks report an invalid config, and the delta gate is
+calibrated on real commits (`[delta] min_regression`, scoring card). Next
+from the reassessment, before M24: cross-file copies in delta, then a small
+trial of whether the hooks improve an agent's code.
 
 **What exists:** an engine for Python, Dart/Flutter, Swift, Rust,
 Go, Java, Kotlin, TypeScript/TSX, JavaScript/JSX, C, C++, Objective-C(++), shell scripts,

@@ -116,6 +116,17 @@ def test_delta_says_which_gains_do_not_count():
     assert "more syntax errors than before" in text and ".aihealth.toml changed too" in text
 
 
+def test_small_regressions_have_their_own_section():
+    five_args = "def f(a, b, c, d, e):\n    return a\n"
+    md = render_delta(_delta(("a.py", CLEAN, five_args)), "markdown")
+    assert "only small regressions" in md and "### Small regressions (not failing)" in md
+    assert "### Fix before finishing" not in md and "Excess" in md
+    both = render_delta(_delta(("a.py", CLEAN, five_args), ("b.py", CLEAN, SMELLY)), "markdown")
+    must, small = both.split("### Small regressions (not failing)")
+    assert "**DEGRADED**" in must and "b.py" in must.split("### Fix before finishing")[1]
+    assert "a.py" in small and "b.py" not in small
+
+
 def test_config_change_alone_is_noted():
     result = DeltaResult("/repo", "HEAD", "worktree", [], config_changed=True)
     assert ".aihealth.toml changed too" in render_delta(result, "markdown")

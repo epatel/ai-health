@@ -6,11 +6,11 @@ paired by (level, symbol, smell). Functions pair by qualname, so a rename
 shows up as fixed-on-old-name plus new-on-new-name.
 
 Per-file verdict:
-- ``degraded``  score dropped by more than ``delta.tolerance``, or new/worsened
-  smells without a net score gain (no trading one smell for another while
-  the file gets worse)
+- ``degraded``  the net regression (penalty of new and worsened smells minus
+  that of fixed and improved ones) reaches ``delta.min_regression``; or, with
+  no smell new or worse, the score dropped by more than ``delta.tolerance``
 - ``improved``  score rose, or smells were fixed/reduced
-- ``unchanged`` otherwise
+- ``unchanged`` otherwise; smaller regressions are still listed
 Two things never count as an improvement, since the code didn't get better:
 - a smell hidden by a new `aihealth: disable=` comment: the before version is
   judged with the same smells off, and the suppression is reported
@@ -49,6 +49,17 @@ class Change:
     finding: Finding  # after-finding (before-finding for `fixed`)
     severity_before: float | None = None
     value_before: float | None = None
+
+    @property
+    def regression(self) -> float:
+        """The penalty this change adds (negative: takes away), before the
+        file's size and the per-symbol cap soften it."""
+        penalty = self.finding.penalty
+        if self.kind == "new":
+            return penalty
+        if self.kind == "fixed":
+            return -penalty
+        return penalty * (1 - (self.severity_before or 0.0) / self.finding.severity)
 
     def to_dict(self) -> dict:
         d = {"kind": self.kind, **self.finding.to_dict()}
@@ -103,6 +114,11 @@ class FileDelta:
             return 0.0
         return round(self.after.score - self.baseline.score, 2)
 
+    @property
+    def regression(self) -> float:
+        """Net penalty added by all changes: what `delta.min_regression` limits."""
+        return round(sum(c.regression for c in self.changes), 3)
+
     def of_kind(self, *kinds: str) -> list[Change]:
         return [c for c in self.changes if c.kind in kinds]
 
@@ -115,6 +131,7 @@ class FileDelta:
             "score_before": self.score_before,
             "score_after": self.score_after,
             "score_delta": self.score_delta,
+            "regression": self.regression,
             "parse_errors": self.after.parse_errors if self.after else 0,
             "new_suppressions": self.new_suppressions,
             "unknown_suppressions": suppressions_json(
@@ -187,18 +204,17 @@ def compare(before: FileScore | None, after: FileScore | None) -> list[Change]:
     return changes
 
 
-def file_verdict(fd: FileDelta, tolerance: float) -> str:
-    bad = fd.of_kind("new", "worsened")
-    good = fd.of_kind("fixed", "improved")
-    if fd.before is None:  # added file: judged on its own findings
-        return DEGRADED if bad else UNCHANGED
-    delta = fd.judged_delta
-    if delta < -tolerance - EPS:
+def file_verdict(fd: FileDelta, min_regression: float, tolerance: float) -> str:
+    """See the module docstring. The regression is judged by penalty, not by
+    score: in a big file a function that doubles hardly moves the score."""
+    gained = fd.judged_delta > EPS and not fd.broke_syntax
+    if fd.of_kind("new", "worsened"):
+        if fd.regression >= min_regression - EPS:
+            return DEGRADED
+        return IMPROVED if gained and fd.regression < 0 else UNCHANGED
+    if fd.judged_delta < -tolerance - EPS:
         return DEGRADED
-    gained = delta > EPS and not fd.broke_syntax
-    if bad and not gained:
-        return DEGRADED
-    return IMPROVED if gained or good else UNCHANGED
+    return IMPROVED if gained or fd.changes else UNCHANGED
 
 
 def _baseline(
@@ -236,7 +252,7 @@ def delta_for_contents(
     status = change.status if sb is not None else "added"
     fd = FileDelta(path, old_path, status, sb, sa, baseline=_baseline(sb, sa, config))
     fd.changes = _counted_changes(fd)
-    fd.verdict = file_verdict(fd, config.section("delta")["tolerance"])
+    fd.verdict = file_verdict(fd, **config.section("delta"))
     return fd
 
 

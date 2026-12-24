@@ -832,12 +832,14 @@ under the new path, so findings still pair across a git rename.
   Text output shows the previous metric value ("was 12").
 - **fixed**: present before, absent after.
 - Per-file verdict (implemented in M5, refined from the plan):
-  - `degraded` if the score dropped by more than `delta.tolerance`
-    (default 0.1), **or** there are new/worsened smells *without a net score
-    gain*. Trading one smell for another is allowed only if the file gets
-    healthier overall.
-  - Added files are judged on their own findings: any smell means
-    degraded, and a clean new file is unchanged.
+  - `degraded` if the **net regression** reaches `delta.min_regression`
+    (default 1.0): the penalty of new smells, plus what worsened ones added,
+    minus what fixed and improved ones took away (`FileDelta.regression`).
+    1.0 is about one new smell of weight 1. Below it, regressions are
+    listed as small and don't fail. 0 is the strict rule used up to 0.8.1.
+    Added files follow the same rule. A rename nets to zero.
+  - With no smell new or worse: `degraded` if the score dropped by more than
+    `delta.tolerance` (default 0.25).
   - `improved` if the score rose or anything was fixed or reduced, and
     `unchanged` otherwise.
   - Deleted files are ignored, since removing code never degrades health.
@@ -860,6 +862,36 @@ under the new path, so findings still pair across a git rename.
   clones introduced by a change are not detected yet.
 - The tolerance exists because a function can grow without its smells
   getting worse: its share of the file rises, so its penalty rises.
+
+### Delta gate calibration (2026-12-23)
+
+The strict rule (any new or worsened smell without a net score gain) failed
+44 % of 902 random commits from 8 local git histories (Dart, Python,
+JS/TS, Swift, Objective-C, Go). 88 failing commits were labelled by reading
+the flagged code: "worth stopping an agent for" or "nagging" (one line more
+in a large file, complexity 10 against 9, a renamed function). 56 chose the
+rule and 32, labelled before the rule was run on them, checked it.
+
+| Rule | Caught (56) | False (56) | Caught (32) | False (32) | Commits failing |
+|---|---|---|---|---|---|
+| strict (before) | 26/26 | 30/30 | 18/18 | 14/14 | 44 % |
+| score drop > 0.3 | 21/26 | 16/30 | 14/18 | 7/14 | 27 % |
+| net regression >= 0.5 | 26/26 | 20/30 | 18/18 | 9/14 | 34 % |
+| **net regression >= 1** | 24/26 | 14/30 | 17/18 | 6/14 | 28 % |
+| net regression >= 1.5 | 19/26 | 4/30 | 16/18 | 5/14 | 24 % |
+
+- Score drop is the worse signal: big files dampen it (a `build()` growing
+  from 190 to 250 lines moved a score by 0.00).
+- 1.0 rather than 1.5, because a missed regression costs more than a
+  listed one the agent may decline.
+- The labels are one reader's (Claude), and only failing commits were
+  labelled, so what the strict rule itself misses is unknown.
+- The remaining false alarms are mostly Primitive Obsession, `switch` tables
+  and Low Cohesion on small classes: smell definitions, not the gate.
+- All 7 score-only failures were share artefacts (at most 0.18, some in
+  files that shrank and fixed smells), hence the tolerance of 0.25.
+- Many small regressions over many commits pass one by one:
+  `scan --base` with `[scan] max_drop` is the check for that.
 
 ### File-level suppression (M7)
 
@@ -894,10 +926,10 @@ count every boolean operator.
   / `List<Order>` is a domain type, `dict[str, int]` / `Map<String,
   dynamic>` stays primitive, and a bare `list` is primitive. Callables are
   unknown.
-- Delta `tolerance` defaults to 0.1 (M9). When a file shrinks, its
+- Delta `tolerance` (M9; 0.25 since the gate calibration). When a file shrinks, its
   unchanged smelly functions cover a bigger share and the score dips
-  slightly with nothing actually worse. New or worsened smells still fail
-  at any tolerance unless the file improves on net.
+  slightly with nothing actually worse. New or worsened smells are judged
+  by `min_regression` instead.
 - `bool` parameters are neutral for Primitive Obsession (they are flags,
   not hidden domain concepts). Before this fix, CLI modules full of
   `verbose: bool` were flagged.
