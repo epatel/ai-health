@@ -59,11 +59,13 @@ parsing via tree-sitter, history in SQLite.
 - [architecture](cards/architecture.md) — cross-module work, adding a component, how engine/CLI/MCP/store/dashboard connect
 
 ### Decisions
+The first two are long and have a section per language: list their `##` headings, read what you need.
 - [code-health-model](cards/code-health-model.md) — touching smells, thresholds, penalties, score bands, or delta verdict logic
 - [parser-choice](cards/parser-choice.md) — adding a language, changing grammars, or adapter/tree-sitter problems
 - [standing-defaults](cards/standing-defaults.md) — creating venvs, adding dependencies, or adding/changing database tables
 
 ### Reference
+- [milestone-history](cards/milestone-history.md) — adding a language, asking why a language's rule exists or who decided it, or finishing a milestone (its row moves there)
 - [calibration-corpora](cards/calibration-corpora.md) — calibrating, or proving a change leaves other languages' scores identical (snapshot corpora, env vars)
 
 When you commit a change that adds non-obvious logic, settles an architectural choice,
