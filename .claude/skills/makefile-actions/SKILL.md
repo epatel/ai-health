@@ -17,6 +17,20 @@ Generate a Makefile that consolidates a project's real commands behind short, di
 1. Discover the real commands first — look at `package.json` scripts, `*.sh` files, CI config, README. Do not invent targets. Wrap what already exists.
 2. Write targets that call those commands. Pass-through args via `make target VAR=value` and `$(VAR)`.
 3. Keep the structure below.
+4. If the project has `ast.toml`, the `ast` command manages its agent tools (skills, commands, scripts, cards). Add two targets for it, and put them in the menu:
+
+```makefile
+tools:
+	command -v ast >/dev/null || { echo "ast is not installed: see https://epatel.github.io/ai-setup-tool/"; exit 1; }
+	ast status
+
+tools_update:
+	command -v ast >/dev/null || { echo "ast is not installed: see https://epatel.github.io/ai-setup-tool/"; exit 1; }
+	ast update
+	git diff --stat
+```
+
+   Menu lines: `make tools - agent tools: local changes and updates` and `make tools_update - update the agent tools, then show what changed`. The changed files are instructions that agents follow, so read the diff before you commit it.
 
 ## Template
 

@@ -55,6 +55,8 @@ parsing via tree-sitter, history in SQLite.
 
 ## Cards
 
+@CARDS.md
+
 ### Architecture
 - [architecture](cards/architecture.md) — cross-module work, adding a component, how engine/CLI/MCP/store/dashboard connect
 

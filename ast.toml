@@ -1,0 +1,24 @@
+# ast (AI setup tool) config. Commit this file and ast.lock with the project.
+version = 1
+
+[sources.agent-skills]
+repo = "epatel/agent-skills"
+ref = "latest-tag"
+
+[tools]
+add = [
+    "agent-skills:skill/adt-types",
+    "agent-skills:skill/backward-planning",
+    "agent-skills:skill/clean-modules",
+    "agent-skills:skill/design-system",
+    "agent-skills:skill/double-check",
+    "agent-skills:skill/dx-boost",
+    "agent-skills:skill/focused-refactor",
+    "agent-skills:skill/minimal-repro",
+    "agent-skills:skill/project-discovery",
+    "agent-skills:skill/state-machines",
+    "agent-skills:skill/ste-writing",
+    "agent-skills:card/standing-defaults",
+    "agent-skills:skill/makefile-actions",
+    "agent-skills:skill/review-agentic-setup",
+]
