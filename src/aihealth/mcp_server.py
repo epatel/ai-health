@@ -19,7 +19,7 @@ from typing import Literal
 from aihealth import gitutil
 from aihealth.compare import compare, render_comparison
 from aihealth.config import DEFAULT_THRESHOLDS, DEFAULT_WEIGHTS, Config, ConfigError, load_config
-from aihealth.delta import DeltaResult, delta_for_contents, run_delta
+from aihealth.delta import DeltaResult, delta_for_contents, delta_in_project, run_delta
 from aihealth.engine import project_path, scan, score_source, too_large
 from aihealth.lang import SUPPORTED_LANGUAGES, is_supported
 from aihealth.report import ReportOptions, render_delta, render_file, render_scan
@@ -127,7 +127,10 @@ def preview_change(
     if not is_supported(rel, after):
         raise ToolInputError(f"unsupported file type (supported: {SUPPORTED_LANGUAGES}): {rel}")
     _check_size(rel, max(len(after), len(before or b"")), config)
-    fd = delta_for_contents(rel, before, after, config)
+    if (root / ".git").exists():
+        fd = delta_in_project(root, rel, after, config)
+    else:  # a plain folder can be anything, e.g. the home folder: don't search it
+        fd = delta_for_contents(rel, before, after, config)
     result = DeltaResult(str(root), "current file", "proposed content", [fd])
     return render_delta(result, output, _options(max_findings))
 

@@ -858,8 +858,24 @@ under the new path, so findings still pair across a git rename.
     use the current config.
 - Overall: degraded if any file degraded (exit 1), else improved if any
   file improved.
-- Duplication in delta mode is checked within each file only. Cross-file
-  clones introduced by a change are not detected yet.
+- Duplication in delta mode is checked across files too (2026-12-24,
+  `copies.py`). The before side is compared with the project at the base,
+  the after side with the project now, so moved code is no copy and
+  removing a copy counts as a fix.
+  - Parsing the project after each edit is too slow, so the lines a change
+    adds or removes are looked up as text in all other files. Files with at
+    least `min_lines / 2` of them within `2 x min_lines` lines (the best 20)
+    are parsed, and the normal clone detector decides. Edits with fewer
+    changed lines read nothing.
+  - Rejected: `git grep` with the lines as patterns, 11.7 s for 400 patterns
+    on guava against 0.1 s for line sets in Python.
+  - Checked against full scans of both revisions on 165 commits of 6
+    repositories: 143 of 152 new clones named. Most of the misses are
+    renamed files, where delta is right. A real one: a copy whose lines
+    nearly all differ in a literal. `normalize` has the same limit.
+  - Commits failing the gate: 118 to 125 of 326.
+  - Cost: 0.1 s for a small edit, about 2 s for a new class in guava or
+    kafka, 7 s in the JDK (72k files).
 - The tolerance exists because a function can grow without its smells
   getting worse: its share of the file rises, so its penalty rises.
 

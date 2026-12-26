@@ -9,6 +9,13 @@ release here.
 
 ## Unreleased
 
+- **`delta` finds code copied from other files.** The hooks,
+  `review_changes`, `preview_change` and `aihealth delta` report a function
+  that repeats code elsewhere in the project, also in files the change
+  doesn't touch. Moved code is no copy, and removing a copy counts as a fix.
+  Small edits take no longer; a new file in a very large project can add a
+  few seconds. `[duplication] cross_file = false` turns it off, as for scan.
+- Listing a project's files is faster (exclude patterns are matched as one).
 - **`delta` fails on regressions that matter, not on every one.** A file is
   degraded when its new and worse smells, minus the fixed ones, add a
   penalty of at least `[delta] min_regression` (default 1.0, about one new

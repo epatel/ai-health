@@ -13,7 +13,7 @@ from pathlib import Path
 
 from aihealth import gitutil
 from aihealth.config import Config
-from aihealth.duplication import DuplicationIndex
+from aihealth.duplication import Clone, DuplicationIndex
 from aihealth.lang import adapter_for, file_head, is_supported, may_be_script
 from aihealth.lang.base import is_generated
 from aihealth.metrics import function_metrics
@@ -64,10 +64,11 @@ def score_source(source: bytes, path: str, config: Config | None = None) -> File
     module = parse(source, path, config)
     if module is None:
         return None
-    return score_module(module, config, _clones([module], config))
+    return score_module(module, config, find_clones([module], config))
 
 
-def _clones(modules: list[Module], config: Config):
+def find_clones(modules: list[Module], config: Config) -> list[Clone]:
+    """The clones within and across ``modules``."""
     dup = config.section("duplication")
     if not config.weight_anywhere("code_duplication"):
         return []
@@ -291,10 +292,7 @@ def scan(root: str | Path, config: Config, rev: str | None = gitutil.WORKTREE) -
     ``rev`` (tracked files only, scored with ``config`` all the same)."""
     root = Path(root).resolve()
     skipped: list[tuple[str, str]] = []
-    if rev is gitutil.WORKTREE:
-        sources = _worktree_sources(root, config, skipped)
-    else:
-        sources = _revision_sources(root, rev, config, skipped)
+    sources = project_sources(root, rev, config, skipped)
     modules: list[Module] = []
     for rel, source in sources:
         if skip_as_generated(source, config):
@@ -305,11 +303,25 @@ def scan(root: str | Path, config: Config, rev: str | None = gitutil.WORKTREE) -
             modules.append(module)
     cross = config.section("duplication")["cross_file"]
     if cross:
-        clones = _clones(modules, config)
+        clones = find_clones(modules, config)
         files = [score_module(m, config, clones) for m in modules]
     else:
-        files = [score_module(m, config, _clones([m], config)) for m in modules]
+        files = [score_module(m, config, find_clones([m], config)) for m in modules]
     return ScanResult(root=str(root), files=files, skipped=skipped)
+
+
+def project_sources(
+    root: Path,
+    rev: str | None,
+    config: Config,
+    skipped: list[tuple[str, str]] | None = None,
+) -> Iterator[tuple[str, bytes]]:
+    """(path, content) of the files a scan of ``root`` reads: on disk, in the
+    index, or at a commit. Files left out are added to ``skipped``."""
+    skipped = [] if skipped is None else skipped
+    if rev is gitutil.WORKTREE:
+        return _worktree_sources(root, config, skipped)
+    return _revision_sources(root, rev, config, skipped)
 
 
 def _worktree_sources(

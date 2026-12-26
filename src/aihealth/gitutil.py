@@ -218,7 +218,10 @@ _FILE_MODES = {"100644": False, "100755": False, "120000": True}  # not submodul
 
 
 def tree_files(cwd: Path, rev: str) -> dict[str, Blob]:
-    """Files and symlinks under ``cwd`` at commit ``rev``, relative to ``cwd``."""
+    """Files and symlinks under ``cwd`` at commit ``rev`` or in the INDEX,
+    relative to ``cwd``."""
+    if rev == INDEX:
+        return _index_files(cwd)
     out = _git(cwd, "ls-tree", "-r", "-l", "-z", "--end-of-options", _rev(rev))
     files: dict[str, Blob] = {}
     for entry in _split(out):
@@ -227,6 +230,29 @@ def tree_files(cwd: Path, rev: str) -> dict[str, Blob]:
         if mode in _FILE_MODES:
             files[path] = Blob(oid, int(size), _FILE_MODES[mode])
     return files
+
+
+def _index_files(cwd: Path) -> dict[str, Blob]:
+    staged = []
+    for entry in _split(_git(cwd, "ls-files", "-s", "-z")):
+        meta, _, path = entry.partition("\t")
+        mode, oid, _stage = meta.split()
+        if mode in _FILE_MODES:
+            staged.append((path, oid, _FILE_MODES[mode]))
+    sizes = _blob_sizes(cwd, [oid for _, oid, _ in staged])
+    return {path: Blob(oid, sizes[oid], link) for path, oid, link in staged if oid in sizes}
+
+
+def _blob_sizes(cwd: Path, oids: list[str]) -> dict[str, int]:
+    out = subprocess.run(
+        [*GIT, "cat-file", "--batch-check=%(objectname) %(objectsize)"],
+        cwd=cwd,
+        input="".join(f"{oid}\n" for oid in oids).encode(),
+        capture_output=True,
+        check=False,
+    ).stdout
+    pairs = (line.split() for line in out.decode().splitlines())
+    return {oid: int(size) for oid, size in pairs if size != "missing"}
 
 
 def link_target(link: str, target: str) -> str | None:

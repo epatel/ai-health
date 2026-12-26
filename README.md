@@ -463,6 +463,11 @@ normalize = true` compares names as placeholders too (type-2 clones; keywords an
 still have to match). On real code that finds 1.4–2× as many duplicated functions, so
 scores drop a little; Makefiles keep their words either way.
 
+`delta` also compares the changed code with the rest of the project, so a function copied from
+a file you didn't touch is reported. It finds the other file by lines that are the same text;
+a copy where nearly every line differs shows up only in a scan. Moved code is no copy.
+`cross_file = false` limits both scan and delta to copies within a file.
+
 Tune weights and thresholds for some files with `[[overrides]]` tables. Every table whose
 `paths` match a file applies to it, later tables win. Paths are relative to the project root
 and match like `[scan] exclude`. Only `weights` and `thresholds` can be overridden:

@@ -229,8 +229,8 @@ KEY_DOCS: dict[str, str] = {
     "duplication.min_lines": "Minimum lines in a clone.",
     "duplication.normalize": "Also match copies with renamed identifiers (type-2 clones): "
     "names compare as placeholders, like literals. Makefiles keep their words.",
-    "duplication.cross_file": "Also find clones across files in a scan "
-    "(delta compares within each file).",
+    "duplication.cross_file": "Also find clones across files, in a scan and in delta "
+    "(there between the changed files and the rest of the project).",
     "delta.min_regression": "A changed file is degraded when its new and worse smells, minus "
     "the fixed ones, add at least this penalty (1 = about one new smell of weight 1); less is "
     "listed as a small regression. 0 fails on any that isn't outweighed.",

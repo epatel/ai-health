@@ -1,9 +1,13 @@
 """Delta mode: how does a change affect code health?
 
 For each changed supported file, the *before* and *after* contents are
-scored independently (duplication within the file only), then findings are
+scored, then findings are
 paired by (level, symbol, smell). Functions pair by qualname, so a rename
 shows up as fixed-on-old-name plus new-on-new-name.
+
+Duplication is looked for within each file, and between the changed files and
+the files elsewhere in the project they may share code with (`copies.py`):
+the before side against the project at the base, the after side against it now.
 
 Per-file verdict:
 - ``degraded``  the net regression (penalty of new and worsened smells minus
@@ -26,15 +30,20 @@ from pathlib import Path
 
 from aihealth import gitutil
 from aihealth.config import CONFIG_FILE, Config
+from aihealth.copies import Versions, find_partners
+from aihealth.duplication import Clone
 from aihealth.engine import (
+    find_clones,
     is_excluded,
-    score_source,
+    parse,
+    score_module,
     skip_as_generated,
     too_large,
     without_smells,
 )
 from aihealth.gitutil import ChangedFile, Revisions
 from aihealth.lang import is_supported, may_be_script
+from aihealth.model import Module
 from aihealth.scoring import FileScore, suppressions_json
 from aihealth.smells import Finding
 
@@ -234,26 +243,109 @@ def _counted_changes(fd: FileDelta) -> list[Change]:
     return changes
 
 
-def delta_for_contents(
-    change: ChangedFile | str, before: bytes | None, after: bytes | None, config: Config
-) -> FileDelta:
-    """Delta of one file given both contents (None = absent). ``change`` may
-    be a plain path for a modified file."""
-    if isinstance(change, str):
-        change = ChangedFile("modified" if before is not None else "added", change, change)
-    path, old_path = change.path, change.old_path
-    # score the old content under the new path (same language) so findings,
-    # which carry the path, pair across a rename
-    before_path = path
-    if old_path and Path(old_path).suffix.lower() != Path(path).suffix.lower():
-        before_path = old_path
-    sb = score_source(before, before_path, config) if before is not None else None
-    sa = score_source(after, path, config) if after is not None else None
-    status = change.status if sb is not None else "added"
-    fd = FileDelta(path, old_path, status, sb, sa, baseline=_baseline(sb, sa, config))
+@dataclass
+class _Versions:
+    """A changed file's content on both sides (None = absent)."""
+
+    change: ChangedFile
+    before: bytes | None
+    after: bytes | None
+
+    @property
+    def before_path(self) -> str:
+        """The old content is scored under the new path (same language) so
+        findings, which carry the path, pair across a rename."""
+        path, old_path = self.change.path, self.change.old_path
+        if old_path and Path(old_path).suffix.lower() != Path(path).suffix.lower():
+            return old_path
+        return path
+
+
+@dataclass
+class _Side:
+    """One side of the change: its files parsed, and the clones they are in."""
+
+    modules: dict[str, Module]
+    clones: list[Clone]
+
+    def score(self, path: str, config: Config) -> FileScore | None:
+        module = self.modules.get(path)
+        return score_module(module, config, self.clones) if module else None
+
+
+def _side(files: dict[str, bytes | None], partners: dict[str, bytes], config: Config) -> _Side:
+    sources = {path: src for path, src in files.items() if src is not None}
+    parsed = {path: parse(src, path, config) for path, src in (partners | sources).items()}
+    modules = {path: module for path, module in parsed.items() if module is not None}
+    return _Side(modules, _clones(list(modules.values()), config))
+
+
+def _clones(modules: list[Module], config: Config) -> list[Clone]:
+    if config.section("duplication")["cross_file"]:
+        return find_clones(modules, config)
+    return [clone for module in modules for clone in find_clones([module], config)]
+
+
+def _judge(v: _Versions, before: _Side, after: _Side, config: Config) -> FileDelta:
+    sb, sa = before.score(v.before_path, config), after.score(v.change.path, config)
+    status = v.change.status if sb is not None else "added"
+    fd = FileDelta(
+        v.change.path, v.change.old_path, status, sb, sa, baseline=_baseline(sb, sa, config)
+    )
     fd.changes = _counted_changes(fd)
     fd.verdict = file_verdict(fd, **config.section("delta"))
     return fd
+
+
+def delta_for_contents(
+    path: str, before: bytes | None, after: bytes | None, config: Config
+) -> FileDelta:
+    """Delta of one file on its own, given both contents (None = absent)."""
+    return _delta_of(path, (before, after), {}, config)
+
+
+def delta_in_project(project: Path, path: str, after: bytes, config: Config) -> FileDelta:
+    """Delta of writing ``after`` to ``path``, with the code it shares with
+    other files of the project on disk."""
+    before = gitutil.read_file(project, gitutil.WORKTREE, path)
+    partners = find_partners(project, gitutil.WORKTREE, {path: (before, after)}, config)
+    return _delta_of(path, (before, after), partners, config)
+
+
+def _delta_of(
+    path: str, versions: Versions, partners: dict[str, bytes], config: Config
+) -> FileDelta:
+    before, after = versions
+    change = ChangedFile("modified" if before is not None else "added", path, path)
+    sides = [_side({path: content}, partners, config) for content in versions]
+    return _judge(_Versions(change, before, after), *sides, config)
+
+
+def _judge_all(
+    root: Path, revs: Revisions, changed: list[_Versions], config: Config
+) -> list[FileDelta]:
+    """The deltas of all changed files, with the code they share with each
+    other and with the rest of the project."""
+    contents = {v.change.path: (v.before, v.after) for v in changed}
+    partners = find_partners(root, revs.head, contents, config)
+    base = _side({v.before_path: v.before for v in changed}, _at_base(root, revs, partners), config)
+    head = _side({v.change.path: v.after for v in changed}, partners, config)
+    return [_judge(v, base, head, config) for v in changed]
+
+
+def _at_base(root: Path, revs: Revisions, partners: dict[str, bytes]) -> dict[str, bytes]:
+    """The partners as they were at the base: one can be part of the change
+    too, when the delta is limited to some paths."""
+    if revs.base is None or not partners:
+        return {}
+    at_base = dict(partners)
+    for ch in gitutil.changed_files(root, revs):
+        if ch.path in at_base:
+            old = gitutil.read_file(root, revs.base, ch.old_path) if ch.old_path else None
+            del at_base[ch.path]
+            if old is not None:
+                at_base[ch.path] = old
+    return at_base
 
 
 def _resolve_revisions(root: Path, revs: Revisions) -> Revisions:
@@ -274,14 +366,14 @@ def _skip_reason(ch: ChangedFile, config: Config) -> str | None:
     if ch.status == "deleted":
         return ""  # removing code never degrades health
     if not is_supported(ch.path) and not may_be_script(ch.path):
-        return ""  # extensionless files are checked by content in _file_delta
+        return ""  # extensionless files are checked by content in _read
     if is_excluded(ch.path, config.excludes):
         return "excluded"
     return None
 
 
-def _file_delta(root: Path, ch: ChangedFile, revs: Revisions, config: Config) -> FileDelta | str:
-    """The file's delta, or why it was skipped."""
+def _read(root: Path, ch: ChangedFile, revs: Revisions, config: Config) -> _Versions | str:
+    """The file's content on both sides, or why it is skipped."""
     reason = _precheck(root, ch, revs, config)
     if reason is not None:
         return reason
@@ -291,7 +383,7 @@ def _file_delta(root: Path, ch: ChangedFile, revs: Revisions, config: Config) ->
     if skip_as_generated(after, config):
         return "generated"
     before = gitutil.read_file(root, revs.base, ch.old_path) if _has_before(ch, revs) else None
-    return delta_for_contents(ch, before, after, config)
+    return _Versions(ch, before, after)
 
 
 def _not_a_script(root: Path, ch: ChangedFile, revs: Revisions) -> bool:
@@ -330,13 +422,15 @@ def run_delta(
     rel_paths = [_rel(root, p) for p in paths] if paths else None
     result = DeltaResult(str(root), revs.base, revs.head_label, [])
     result.config_changed = bool(gitutil.changed_files(root, revs, [CONFIG_FILE]))
+    changed: list[_Versions] = []
     for ch in gitutil.changed_files(root, revs, rel_paths):
         reason = _skip_reason(ch, config)
-        outcome = _file_delta(root, ch, revs, config) if reason is None else reason
-        if isinstance(outcome, FileDelta):
-            result.files.append(outcome)
+        outcome = _read(root, ch, revs, config) if reason is None else reason
+        if isinstance(outcome, _Versions):
+            changed.append(outcome)
         elif outcome:
             result.skipped.append((ch.path, outcome))
+    result.files = _judge_all(root, revs, changed, config)
     result.files.sort(key=lambda f: ({DEGRADED: 0, IMPROVED: 1}.get(f.verdict, 2), f.path))
     return result
 

@@ -12,8 +12,11 @@ tables win). Paths are relative to the project root.
 from __future__ import annotations
 
 import fnmatch
+import os
+import re
 from collections.abc import Iterable, Mapping
 from dataclasses import dataclass
+from functools import lru_cache
 from typing import Any
 
 # parses raw TOML values, so its parameters are strings, lists and tables by nature
@@ -26,8 +29,18 @@ OVERRIDABLE = ("thresholds", "weights")
 def path_matches(rel_path: str, patterns: Iterable[str]) -> bool:
     """fnmatch where `*` also crosses `/`; a pattern matches the path itself
     or any suffix starting at a directory boundary."""
-    candidates = [rel_path] + [rel_path[i + 1 :] for i, ch in enumerate(rel_path) if ch == "/"]
-    return any(fnmatch.fnmatch(c, p) for p in patterns for c in candidates)
+    match = _one_regex(tuple(patterns)).match
+    path = os.path.normcase(rel_path)
+    starts = [0] + [i + 1 for i, ch in enumerate(rel_path) if ch == "/"]
+    return any(match(path[i:]) for i in starts)
+
+
+@lru_cache
+def _one_regex(patterns: tuple[str, ...]) -> re.Pattern[str]:
+    """All globs as one regex: matching hundreds of default excludes one by
+    one took most of the time to list a big project."""
+    globs = [fnmatch.translate(os.path.normcase(p)) for p in patterns]
+    return re.compile("|".join(globs) if globs else r"(?!)")
 
 
 @dataclass(frozen=True)

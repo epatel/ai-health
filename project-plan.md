@@ -230,9 +230,10 @@ Per-milestone history is in git and `CHANGELOG.md`.
 **2026-12-23.** Reassessment; unreleased, planned as 0.9.0 (verdicts
 differ): new suppressions and broken syntax no longer count as
 improvements, the hooks report an invalid config, and the delta gate is
-calibrated on real commits (`[delta] min_regression`, scoring card). Next
-from the reassessment, before M24: cross-file copies in delta, then a small
-trial of whether the hooks improve an agent's code.
+calibrated on real commits (`[delta] min_regression`, scoring card).
+2026-12-24: delta finds copies across files (`copies.py`). Next from the
+reassessment, before M24: a small trial of whether the hooks improve an
+agent's code.
 
 **What exists:** an engine for Python, Dart/Flutter, Swift, Rust,
 Go, Java, Kotlin, TypeScript/TSX, JavaScript/JSX, C, C++, Objective-C(++), shell scripts,
